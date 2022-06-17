@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediaInfo.Core.Native" Version="21.9.1" />
+    <PackageReference Include="MediaInfo.Native" Version="21.9.1" />
+    <PackageReference Include="MetaBrainz.MusicBrainz" Version="3.0.2" />
+  </ItemGroup>
+
+</Project>
