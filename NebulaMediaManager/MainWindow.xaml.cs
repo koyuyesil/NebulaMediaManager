@@ -1,22 +1,9 @@
 ﻿using Microsoft.Win32;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using MediaInfoLib;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
 using NebulaMediaManager.MediaInfoDLL;
-using MetaBrainz;
 using System.Collections.ObjectModel;
 
 namespace NebulaMediaManager
@@ -40,13 +27,10 @@ namespace NebulaMediaManager
         {
             InitializeComponent();
             _items = new ObservableCollection<MyData>();
-
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)
         {
-
-
             OpenFileDialog browse = new OpenFileDialog
             {
                 Title = "QCN Dosyası Seçiniz...",
@@ -82,11 +66,6 @@ namespace NebulaMediaManager
                     {
                         acd = "aac";
                     }
-                    
-
-                    
-
-                    
 
                     string dir = Path.GetDirectoryName(file);
                     string name = Path.GetFileNameWithoutExtension(file);
@@ -95,8 +74,6 @@ namespace NebulaMediaManager
                     string cmd = "ffmpeg.exe";
                     string param = "-progress block.txt -i " + fil + " -c:v "+vcd+" -c:a "+acd+" " + rnd;
                     Process.Start(cmd, param);
-
-
 
                     //process = new Process
                     //{
@@ -120,7 +97,6 @@ namespace NebulaMediaManager
                 DataView1.ItemsSource = _items;
                 DataView.ItemsSource = _items;
 
-
             }
         }
 
@@ -139,7 +115,5 @@ namespace NebulaMediaManager
 
         //    // Additional error handling here.
         //}
-
-
     }
 }

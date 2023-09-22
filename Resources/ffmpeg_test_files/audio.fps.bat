@@ -1,0 +1,1 @@
+ffmpeg.exe -i %1 -af atempo=23.976/30.000 -acodec ac3 -b:a 256k %1_23Fps.Audio.ac3
