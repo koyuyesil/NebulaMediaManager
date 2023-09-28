@@ -33,7 +33,7 @@ namespace NebulaMediaManager
         {
             OpenFileDialog browse = new OpenFileDialog
             {
-                Title = "QCN Dosyası Seçiniz...",
+                Title = "Medya Dosyası Seçiniz...",
                 //Filter = "QPST NV Memory Files (*.qcn)|*.qcn|QPST NV Memory Files XML Format (*.xqcn)|*.xqcn",
                 //FilterIndex = 1,
                 //InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
