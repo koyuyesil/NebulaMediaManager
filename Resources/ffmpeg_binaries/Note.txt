@@ -1,0 +1,1 @@
+Herzaman GPL olanı indir tüm bağımlılıkları içerir. Shared olan statik kütüphaneleri içerir.
