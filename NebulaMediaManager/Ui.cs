@@ -78,6 +78,14 @@ internal static class Ui
         return element;
     }
 
+    /// <summary>Simgeli ve yazılı düğme. İçerik panel olduğu için ekran okuyucu adı ayrıca verilir.</summary>
+    public static Button IconButton(string glyph, string text)
+    {
+        var button = new Button { Content = Row(Icon(glyph), new TextBlock { Text = text }), MinHeight = 40 };
+        AutomationProperties.SetName(button, text);
+        return button;
+    }
+
     public static StackPanel Row(params UIElement[] children) => Stack(Orientation.Horizontal, 8, children);
     public static StackPanel Column(double spacing, params UIElement[] children) => Stack(Orientation.Vertical, spacing, children);
 

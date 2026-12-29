@@ -192,6 +192,8 @@ partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40, Margin = new Thickness(8),
         };
 
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_recommendAll, "Hepsine önerilen ayarı uygula");
+
         var tools = Ui.Row(_addFiles, _addFolder, _remove, _multiSelect, _selectAll);
         tools.Spacing = 0;
         tools.Margin = new Thickness(4, 4, 4, 0);
@@ -252,8 +254,8 @@ partial class MainWindow
         _audioRate = Choice("Bit hızı", "Otomatik", "96 kb/s", "128 kb/s", "160 kb/s", "192 kb/s", "256 kb/s", "320 kb/s");
         _audioCard = Ui.Card(Ui.Column(8, Ui.Columns(12, (_audioFormat, 1), (_audioRate, 1)),
             Ui.Secondary("Kaynak zaten bu biçimdeyse ve bit hızı daha yüksek değilse ses yeniden kodlanmaz.")));
-        _editFormat = new Button { Content = Ui.Row(Ui.Icon("\uE70F"), new TextBlock { Text = "Biçimi düzenle" }), MinHeight = 40 };
-        _deleteFormat = new Button { Content = Ui.Row(Ui.Icon("\uE74D"), new TextBlock { Text = "Biçimi sil" }), MinHeight = 40 };
+        _editFormat = Ui.IconButton("\uE70F", "Biçimi düzenle");
+        _deleteFormat = Ui.IconButton("\uE74D", "Biçimi sil");
         _customBar = Ui.Row(_editFormat, _deleteFormat);
         _summary = Ui.Text("", "BodyStrong");
         _tree = new StreamTree();
@@ -264,7 +266,12 @@ partial class MainWindow
         _languageCard = Ui.Card(Ui.Column(8, Ui.Text("Dile göre seç", "BodyStrong"),
             Ui.Secondary("Ses ve altyazılara uygulanır. Dili belirtilmemiş parçalar korunur."), _languages, _applyLanguages));
 
-        return Ui.Column(12, Ui.Text("Ne yapmak istiyorsun?", "BodyStrong"), _profiles, _customBar, _audioCard, _summary, _multiNote, _tree, _languageCard);
+        // Düğmeler kartların üstünde: altta kalsalar küçük pencerede görünmezlerdi.
+        var question = Ui.Text("Ne yapmak istiyorsun?", "BodyStrong");
+        question.VerticalAlignment = VerticalAlignment.Center;
+        var header = Ui.Columns(12, (question, 1), (_customBar, 0));
+        header.MinHeight = 40; // düğmeler belirince kartlar kaymaz
+        return Ui.Column(8, header, _profiles, _audioCard, _summary, _multiNote, _tree, _languageCard);
     }
 
     private StackPanel BuildTagsPage()
@@ -278,9 +285,9 @@ partial class MainWindow
         _tagComment = new TextBox { Header = "Açıklama", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160 };
         _clean = new CheckBox { Content = "Diğer etiketleri temizle (reklam, encoder, istatistik)" };
         _id3v1 = new CheckBox { Content = "MP3'e uyumluluk için ID3v1 de yaz" };
-        _musicBrainz = new Button { Content = Ui.Row(Ui.Icon("\uE8D6"), new TextBlock { Text = "Müzik ara" }), MinHeight = 40 };
-        _acoustId = new Button { Content = Ui.Row(Ui.Icon("\uE928"), new TextBlock { Text = "Sesten tanı" }), MinHeight = 40 };
-        _tmdb = new Button { Content = Ui.Row(Ui.Icon("\uE8B2"), new TextBlock { Text = "Film/dizi ara" }), MinHeight = 40 };
+        _musicBrainz = Ui.IconButton("\uE8D6", "Müzik ara");
+        _acoustId = Ui.IconButton("\uE928", "Sesten tanı");
+        _tmdb = Ui.IconButton("\uE8B2", "Film/dizi ara");
         ToolTipService.SetToolTip(_musicBrainz, "MusicBrainz");
         ToolTipService.SetToolTip(_acoustId, "AcoustID, API anahtarı gerekir");
         ToolTipService.SetToolTip(_tmdb, "TMDB, API anahtarı gerekir");
