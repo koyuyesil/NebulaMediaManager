@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="NebulaMediaManager.Core/NebulaMediaManager.Core.csproj" />
+  <Project Path="NebulaMediaManager.Tests/NebulaMediaManager.Tests.csproj" />
+  <Project Path="NebulaMediaManager/NebulaMediaManager.csproj" />
+</Solution>

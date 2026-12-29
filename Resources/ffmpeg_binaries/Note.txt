@@ -1,3 +1,0 @@
-Herzaman GPL olanı indir tüm bağımlılıkları içerir. Shared olan statik kütüphaneleri içerir.
-
-git lfs pull yap dosyalar inmezse.

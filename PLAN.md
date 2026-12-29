@@ -1,0 +1,53 @@
+# Nebula Media Manager – Plan
+
+## Amaç
+Medya dosyalarının metaverisini toplu düzenlemek, gereksiz akışları kaldırmak ve **mümkün olduğunca yeniden
+kodlamadan** taşıyıcı değiştirmek. Encode yalnızca gerçekten gerekiyorsa önerilir.
+
+## Teknoloji
+| Konu | Karar |
+|---|---|
+| Çalışma zamanı | .NET 10 (`net10.0-windows`), x64, Windows 11 |
+| Arayüz | WinUI 3 (Windows App SDK), saf C#, XAML yok, standart denetimler |
+| Analiz | MediaInfo 26.12 (`MediaInfo.Core.Native`) + küçük P/Invoke sınıfı |
+| İşleme | FFmpeg 9.1, gyan.dev **full** statik build, ayrı `ffmpeg.exe` |
+| Ses etiketi | ATL (`z440.atl.core`) |
+| Çevrimiçi metaveri | MusicBrainz, AcoustID (chromaprint), TMDB; doğrudan `HttpClient` ile |
+
+İş mantığı (`Core`) arayüze bağımlı değildir. Microsoft.UI.Reactor kararlı olursa yalnızca arayüz değişir.
+
+## Uyumluluk durumları
+| Durum | Koşul | Öneri |
+|---|---|---|
+| Onaylı | MP4, H.264 8-bit 4:2:0, High ve altı, level ≤ 4.1, AAC-LC | İşlem yok |
+| Kodlamadan düzeltilebilir | Akışlar uygun; taşıyıcı veya level etiketi yanlış | Remux |
+| Kısmen uyumlu | HEVC, VP9, AV1, AC3 vb. | Yalnızca ses kodlama / isteğe bağlı encode |
+| Encode önerilir | Hi10P, 4:2:2/4:4:4, sınırı aşan ref/fps/bitrate, interlaced, eski codec | x264 High@4.1 |
+
+DXVA referans sınırı: `min(16, 32768 / kare başına makroblok)` (1080p'de 4, 720p'de 9).
+
+## Akış ağacı
+Video, Sesler, Altyazılar (dosya içindeki ve yanındaki), Metaveri. İşaretli olanlar hedef taşıyıcıya taşınır.
+
+| Hedef | Video | Ses | Softsub |
+|---|---|---|---|
+| MKV | Neredeyse hepsi | Neredeyse hepsi | Aynen, fontlar dahil |
+| MP4 | H.264, HEVC, AV1 | AAC, AC3, MP3, Opus | `mov_text`; PGS/VobSub taşınmaz |
+| WebM | VP8, VP9, AV1 | Opus, Vorbis | WebVTT; PGS/VobSub taşınmaz |
+| Opus | Yok | Tek parça | Yok |
+
+Altyazıyı görüntüye gömme ayrı seçenektir (libass).
+
+## Ses metaverisi
+Ses verisine dokunulmaz, yalnızca silinir veya tek formatta güncellenir.
+- MP3: ID3v2.3 (varsayılan) veya uyumluluk için **ID3v2.3 + ID3v1**. APE silinir.
+- Opus: Vorbis Comment. M4A: MP4 etiketi.
+
+## Kaynak tespiti
+Dosya adı ipuçları ve kısa örneklerden ölçüm (düz alan, tekrar eden kare, gren) ile x264 `animation`, `film`
+veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
+
+## Güvenlik
+- Varsayılan olarak yeni dosya yazılır. "Üzerine yaz" önce geçici dosya üretip doğrular.
+- Çevrimiçi eşleşmeler kullanıcı onayı olmadan yazılmaz.
+- API anahtarları repoya değil `%LOCALAPPDATA%\NebulaMediaManager\settings.json` dosyasına yazılır.

@@ -1,8 +1,0 @@
-if (Environment.Is64BitProcess)
-{
-    File.Copy("d3dcompiler_47" + "_x64" + ".dll", "d3dcompiler_47" + ".dll", true);
-}
-else
-{
-    File.Copy("d3dcompiler_47" + "_x86" + ".dll", "d3dcompiler_47" + ".dll", true);
-}
