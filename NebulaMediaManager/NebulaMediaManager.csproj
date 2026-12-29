@@ -12,6 +12,7 @@
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>tr;en</SatelliteResourceLanguages>
   </PropertyGroup>
@@ -20,6 +21,9 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
     <ProjectReference Include="..\NebulaMediaManager.Core\NebulaMediaManager.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- XAML dosyası olmayan projede publish .pri dosyasını atlıyor; o olmadan WinUI açılışta çöker. -->
   <Target Name="PublishPri" AfterTargets="ComputeResolvedFilesToPublishList">

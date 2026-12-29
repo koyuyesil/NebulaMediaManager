@@ -25,6 +25,11 @@
 - [x] Uçtan uca testler
 - [x] Yayın klasörü
 
+## Aşama 6 – Tema ve tepsi
+- [x] Sistem/açık/koyu tema
+- [x] Temaya uyan tepsi paneli
+- [x] Tek kopya çalışma
+
 ## Sonraki fikirler
 - Discogs
 - Microsoft.UI.Reactor'a geçiş (kararlı sürüm çıkınca)

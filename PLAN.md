@@ -47,6 +47,11 @@ Ses verisine dokunulmaz, yalnızca silinir veya tek formatta güncellenir.
 Dosya adı ipuçları ve kısa örneklerden ölçüm (düz alan, tekrar eden kare, gren) ile x264 `animation`, `film`
 veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 
+## Tema ve tepsi
+- Tema: Sistem, Açık, Koyu. Ana pencere, iletişim kutuları ve tepsi paneli aynı temayı kullanır.
+- Tepsi paneli (Laravel Herd benzeri): durum ve ilerleme, göster, dosya ekle, işle/iptal, tema, ayarlar, çıkış.
+- Pencere kapatılınca uygulama tepside kalır (Ayarlar'dan kapatılabilir). İkinci açılış var olan pencereye yönlenir.
+
 ## Güvenlik
 - Varsayılan olarak yeni dosya yazılır. "Üzerine yaz" önce geçici dosya üretip doğrular.
 - Çevrimiçi eşleşmeler kullanıcı onayı olmadan yazılmaz.

@@ -1,4 +1,3 @@
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -39,9 +38,8 @@ public sealed partial class MainWindow : Window
         _http = OnlineMetadata.CreateHttpClient(_settings);
         Title = "Nebula Media Manager";
         SystemBackdrop = new MicaBackdrop();
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
 
-        _start = Command("İşle", Symbol.Play, () => _running = ProcessAsync());
+        _start = Command("İşle", Symbol.Play, StartProcessing);
         _cancel = Command("İptal", Symbol.Cancel, () => _cts?.Cancel());
         _remove = Command("Kaldır", Symbol.Remove, RemoveSelected);
         _cancel.IsEnabled = false;
@@ -50,7 +48,7 @@ public sealed partial class MainWindow : Window
         {
             Command("Dosya ekle", Symbol.OpenFile, () => Run(PickFilesAsync)), Command("Klasör ekle", Symbol.Folder, () => Run(PickFolderAsync)),
             _remove, new AppBarSeparator(), _start, _cancel, new AppBarSeparator(),
-            Command("Çıktı klasörü", Symbol.MoveToFolder, () => Run(PickOutputAsync)), Command("Ayarlar", Symbol.Setting, () => Run(ShowSettingsAsync)),
+            Command("Çıktı klasörü", Symbol.MoveToFolder, () => Run(PickOutputAsync)), BuildThemeButton(), Command("Ayarlar", Symbol.Setting, () => Run(ShowSettingsAsync)),
         }) bar.PrimaryCommands.Add(c);
 
         _root.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -76,15 +74,7 @@ public sealed partial class MainWindow : Window
             var items = await e.DataView.GetStorageItemsAsync();
             await AddAsync(items.SelectMany(i => i is StorageFolder f ? MediaIn(f.Path) : new[] { i.Path }));
         });
-        AppWindow.Closing += async (_, e) =>
-        {
-            if (_running is not { IsCompleted: false } running) return;
-            // Yarım dosyanın silinmesi beklenir, sonra pencere kapanır.
-            e.Cancel = true;
-            _cts?.Cancel();
-            await running;
-            Close();
-        };
+        InitializeShell();
         LoadEditor();
         if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
     }
@@ -164,6 +154,12 @@ public sealed partial class MainWindow : Window
         _empty.Visibility = _files.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void StartProcessing()
+    {
+        if (_running is { IsCompleted: false }) return;
+        _running = ProcessAsync();
+    }
+
     private async Task ProcessAsync()
     {
         var queue = Items.Where(i => !i.Done).ToList();
@@ -174,14 +170,22 @@ public sealed partial class MainWindow : Window
         int ok = 0, failed = 0, skipped = 0;
         try
         {
+            int index = 0;
             foreach (var item in queue)
             {
+                int position = index++;
+                UpdateTray($"{item.Job.File.Name} ({position + 1}/{queue.Count})", (double)position / queue.Count);
                 if (item.NothingToDo) { item.Finish("Değişiklik yok, atlandı", false); skipped++; continue; }
                 try
                 {
                     item.ShowProgress(0);
                     var result = item.TagsOnly ? await WriteTagsAsync(item)
-                        : await JobRunner.RunAsync(item.Job, _outputFolder, overwrite, new Progress<double>(v => { if (_cts == cts && !item.Done) item.ShowProgress(v); }), cts.Token);
+                        : await JobRunner.RunAsync(item.Job, _outputFolder, overwrite, new Progress<double>(v =>
+                        {
+                            if (_cts != cts || item.Done) return;
+                            item.ShowProgress(v);
+                            UpdateTray($"{item.Job.File.Name} ({position + 1}/{queue.Count}) %{v * 100:0}", (position + v) / queue.Count);
+                        }), cts.Token);
                     item.Finish($"Tamamlandı → {Path.GetFileName(result)}", true);
                     ok++;
                 }
@@ -195,6 +199,9 @@ public sealed partial class MainWindow : Window
             }
         }
         finally { _cts = null; SetBusy(false); }
+        var summary = $"{ok} dosya tamamlandı" + (failed > 0 ? $", {failed} hata" : "");
+        UpdateTray(summary, null);
+        if (!AppWindow.IsVisible) _tray.Notify(Title, summary);
         if (failed == 0) Show($"{ok}/{queue.Count - skipped} dosya tamamlandı" + (skipped > 0 ? $", {skipped} dosyada değişiklik gerekmedi." : "."), ok == queue.Count - skipped ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
     }
 
@@ -223,20 +230,22 @@ public sealed partial class MainWindow : Window
         var acoustId = new PasswordBox { Header = "AcoustID API anahtarı", Password = _settings.AcoustIdKey };
         var tmdb = new PasswordBox { Header = "TMDB API anahtarı (v3)", Password = _settings.TmdbKey };
         var agent = new TextBox { Header = "MusicBrainz istemci adı", Text = _settings.UserAgent };
+        var tray = new CheckBox { Content = "Pencere kapatılınca tepside çalışmaya devam et", IsChecked = _settings.CloseToTray };
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
-        foreach (var c in new UIElement[] { acoustId, tmdb, agent, new TextBlock
+        foreach (var c in new UIElement[] { acoustId, tmdb, agent, tray, new TextBlock
             { Text = "Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.", TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 } })
             panel.Children.Add(c);
         if (await Dialog("Ayarlar", panel, "Kaydet") != ContentDialogResult.Primary) return;
         _http.DefaultRequestHeaders.UserAgent.Clear();
         if (!_http.DefaultRequestHeaders.UserAgent.TryParseAdd(agent.Text)) throw new FormatException("İstemci adı geçersiz. Örnek: Uygulama/1.0 (iletişim)");
         (_settings.AcoustIdKey, _settings.TmdbKey, _settings.UserAgent) = (acoustId.Password.Trim(), tmdb.Password.Trim(), agent.Text);
+        _settings.CloseToTray = tray.IsChecked == true;
         _settings.Save();
     }
 
     private async Task<ContentDialogResult> Dialog(string title, object content, string primary) => await new ContentDialog
     {
         Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "Vazgeç",
-        DefaultButton = ContentDialogButton.Primary, XamlRoot = _root.XamlRoot,
+        DefaultButton = ContentDialogButton.Primary, XamlRoot = _root.XamlRoot, RequestedTheme = _root.RequestedTheme,
     }.ShowAsync();
 }

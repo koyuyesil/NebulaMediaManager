@@ -2,6 +2,8 @@ using System.Text.Json;
 
 namespace NebulaMediaManager.Core;
 
+public enum AppTheme { System, Light, Dark }
+
 public sealed class Settings
 {
     public string AcoustIdKey { get; set; } = "";
@@ -11,8 +13,13 @@ public sealed class Settings
     /// <summary>MP3'e ID3v2.3'ün yanında eski cihazlar için ID3v1 de yazar.</summary>
     public bool WriteId3v1 { get; set; }
 
-    private static string FilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager", "settings.json");
+    public AppTheme Theme { get; set; }
+    /// <summary>Pencere kapatılınca uygulama tepside çalışmayı sürdürür.</summary>
+    public bool CloseToTray { get; set; } = true;
+
+    /// <summary>NEBULA_DATA ortam değişkeni testlerin kullanıcı ayarlarına dokunmamasını sağlar.</summary>
+    private static string FilePath => Path.Combine(Environment.GetEnvironmentVariable("NEBULA_DATA") ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager"), "settings.json");
 
     public static Settings Load()
     {
