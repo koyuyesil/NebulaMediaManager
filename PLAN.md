@@ -47,6 +47,13 @@ Ses verisine dokunulmaz, yalnızca silinir veya tek formatta güncellenir.
 Dosya adı ipuçları ve kısa örneklerden ölçüm (düz alan, tekrar eden kare, gren) ile x264 `animation`, `film`
 veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 
+## Arayüz ilkeleri
+- **Önce amaç, sonra teknik:** Hızlı düzelt, Her yerde oynat, Arşivle, Web için, Yalnızca ses. Teknik ayarlar Gelişmiş sekmesinde.
+- **Sürpriz yok:** Her akışın başına ne geleceği ve videonun yeniden kodlanıp kodlanmayacağı işlemden önce yazar.
+- **Seçmek değiştirmek değildir:** Dosyayı yalnızca seçmek onu asla değiştirmez.
+- Durumlar renkle birlikte yazıyla da belirtilir. Düğmeler dokunmaya uygundur (en az 40 px); dar pencerede liste üste geçer.
+- Kısayollar: Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Delete, Ctrl+virgül.
+
 ## Tema ve tepsi
 - Tema: Sistem, Açık, Koyu. Ana pencere, iletişim kutuları ve tepsi paneli aynı temayı kullanır.
 - Tepsi paneli (Laravel Herd benzeri): durum ve ilerleme, göster, dosya ekle, işle/iptal, tema, ayarlar, çıkış.

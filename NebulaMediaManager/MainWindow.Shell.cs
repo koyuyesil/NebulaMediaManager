@@ -14,18 +14,17 @@ public sealed partial class MainWindow
 
     private void InitializeShell()
     {
-        for (int i = 0; i < _themeItems.Length; i++)
-        {
-            var theme = (AppTheme)i;
-            _themeItems[i].Click += (_, _) => SetTheme(theme);
-        }
         var icon = Path.Combine(AppContext.BaseDirectory, "app.ico");
         AppWindow.SetIcon(icon);
         _trayPanel = new TrayPanel(ShowWindow, () => { ShowWindow(); Run(PickFilesAsync); }, StartProcessing, () => _cts?.Cancel(),
             SetTheme, () => { ShowWindow(); Run(ShowSettingsAsync); }, () => Run(ExitAsync));
         _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), icon, Title, () => _trayPanel.Toggle(_tray.Bounds));
-        ApplyTheme();
         UpdateTray("Hazır", null);
+        double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        AppWindow.Resize(new((int)Math.Min(1280 * scale, work.Width * 0.95), (int)Math.Min(860 * scale, work.Height * 0.95)));
+        if (AppWindow.Presenter is OverlappedPresenter window)
+            (window.PreferredMinimumWidth, window.PreferredMinimumHeight) = ((int)(640 * scale), (int)(560 * scale));
         AppWindow.Closing += (_, e) =>
         {
             if (_exiting) return;
@@ -33,6 +32,15 @@ public sealed partial class MainWindow
             if (_settings.CloseToTray) AppWindow.Hide();
             else Run(ExitAsync);
         };
+    }
+
+    private void ConnectThemeMenu()
+    {
+        for (int i = 0; i < _themeItems.Length; i++)
+        {
+            var theme = (AppTheme)i;
+            _themeItems[i].Click += (_, _) => SetTheme(theme);
+        }
     }
 
     private void SetTheme(AppTheme theme)

@@ -30,6 +30,12 @@
 - [x] Temaya uyan tepsi paneli
 - [x] Tek kopya çalışma
 
+## Aşama 7 – Yeni arayüz
+- [x] Amaç kartları, işlem özeti ve öneriyi tek dokunuşla uygulama
+- [x] Küçük resimli dosya kartları, süzgeç, sağ tık menüsü
+- [x] Dar pencere düzeni, klavye kısayolları, kalan süre
+- [x] Hot Reload ile canlı görünüm
+
 ## Sonraki fikirler
 - Discogs
 - Microsoft.UI.Reactor'a geçiş (kararlı sürüm çıkınca)

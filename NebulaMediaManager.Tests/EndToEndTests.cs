@@ -230,6 +230,16 @@ public sealed class AudioAndDetectionTests : MediaTest
     }
 
     [Fact]
+    public async Task Thumbnail_from_frame_and_cover()
+    {
+        var mkv = await SourceMkv("-c:v", "libx264", "-pix_fmt", "yuv420p10le");
+        foreach (var f in new[] { mkv, mkv with { CoverIndex = -1 } })
+            Assert.Equal([0xFF, 0xD8], (await Thumbnails.CreateAsync(f))!.Take(2));
+        await Ff("-f", "lavfi", "-i", Audio, P("a.wav"));
+        Assert.Null(await Thumbnails.CreateAsync(await MediaAnalyzer.AnalyzeAsync(P("a.wav"))));
+    }
+
+    [Fact]
     public async Task Fingerprint_is_generated()
     {
         await Ff("-f", "lavfi", "-i", "anoisesrc=d=15", P("f.wav"));

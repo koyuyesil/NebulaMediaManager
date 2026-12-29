@@ -93,4 +93,38 @@ public class RuleTests
         var tm = OnlineMetadata.ParseTmdb(JsonDocument.Parse("""{"results":[{"media_type":"person","name":"X"},{"media_type":"movie","title":"Yanlış","release_date":"2001-01-01"},{"media_type":"movie","title":"Film","release_date":"2020-05-05"}]}""").RootElement, "Film", "2020");
         Assert.Equal(100, tm[0].Score); Assert.Equal("Film", tm[0].Tags["title"]); Assert.Equal(2, tm.Count);
     }
+
+    [Fact] public void Profiles_round_trip()
+    {
+        var job = new Job(FileWith(Avc()));
+        foreach (var p in Enum.GetValues<Profile>().Where(p => p != Profile.TagsOnly))
+        {
+            Profiles.Apply(job, p);
+            Assert.Equal(p, Profiles.Current(job));
+        }
+        job.Mode = EncodeMode.Always;
+        Assert.Null(Profiles.Current(job));
+    }
+
+    [Fact] public void Recommends_the_least_work()
+    {
+        static Profile? For(MediaFile f) => Profiles.Recommend(f, CompatibilityChecker.Check(f));
+        Assert.Null(For(FileWith(Avc())));
+        Assert.Equal(Profile.QuickFix, For(FileWith(Avc(), container: "Matroska")));
+        Assert.Equal(Profile.PlayAnywhere, For(FileWith(Avc() with { BitDepth = 10 })));
+        Assert.Equal(Profile.PlayAnywhere, For(FileWith(Avc(), Aac with { Format = "DTS" })));
+        Assert.Equal(Profile.TagsOnly, For(new MediaFile { Path = "a.mp3", Streams = [Aac] }));
+    }
+
+    [Fact] public void Summary_tells_what_will_happen()
+    {
+        var pgs = new MediaStream { Type = StreamType.Subtitle, Format = "PGS", Index = 2 };
+        var file = new MediaFile { Path = "a.mkv", ContainerFormat = "Matroska", Streams = [Avc() with { BitDepth = 10 }, Aac, pgs] };
+        var job = new Job(file);
+        Assert.Equal(new JobSummary(2, 0, 0, 1, false), JobSummary.Of(job));
+        Profiles.Apply(job, Profile.PlayAnywhere);
+        Assert.Equal(new JobSummary(1, 0, 1, 1, true), JobSummary.Of(job));
+        foreach (var c in job.Choices) c.Selected = false;
+        Assert.Equal("Taşınacak akış seçilmedi", JobSummary.Of(job).ToString());
+    }
 }

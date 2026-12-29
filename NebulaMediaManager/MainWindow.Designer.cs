@@ -1,74 +1,87 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace NebulaMediaManager;
 
 // Yalnızca görünüm: denetimler, metinler ve yerleşim. Davranış MainWindow.cs, .Editor.cs ve .Shell.cs içindedir.
-// WinUI 3'ün görsel tasarımcısı yoktur; bu dosya elle düzenlenir, uygulama çalışırken Hot Reload kullanılabilir.
+// WinUI 3'ün görsel tasarımcısı yoktur. Uygulama F5 ile açıkken bu dosyayı değiştirip Hot Reload uygularsanız
+// pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 partial class MainWindow
 {
     #region Denetimler
 
-    // Pencere
-    private Grid _root = null!;
-    private CommandBar _commands = null!;
-    private ListView _files = null!;
-    private TextBlock _empty = null!;
-    private CheckBox _overwrite = null!;
-    private InfoBar _message = null!;
-
-    // Komut çubuğu
-    private AppBarButton _addFiles = null!, _addFolder = null!, _remove = null!, _start = null!, _cancel = null!;
-    private AppBarButton _output = null!, _themeButton = null!, _settingsButton = null!;
+    private Grid _root = null!, _work = null!, _editor = null!;
+    private TitleBar _titleBar = null!;
+    private Button _themeButton = null!, _settingsButton = null!;
     private RadioMenuFlyoutItem[] _themeItems = null!;
 
-    // Akışlar sekmesi
-    private Pivot _editor = null!;
+    // Boş ekran
+    private Grid _empty = null!;
+    private Button _emptyFiles = null!, _emptyFolder = null!;
+
+    // Dosya listesi
+    private Grid _listPane = null!;
+    private SelectorBar _filter = null!;
+    private SelectorBarItem _filterAll = null!, _filterFix = null!, _filterApproved = null!;
+    private Button _addFiles = null!, _addFolder = null!, _remove = null!, _recommendAll = null!;
+    private ToggleButton _multiSelect = null!;
+    private ListView _files = null!;
+
+    // Düzenleyici
+    private TextBlock _title = null!, _subtitle = null!;
     private InfoBar _compatibility = null!;
-    private ComboBox _target = null!;
-    private TreeView _tree = null!;
-    private StackPanel _streamPanel = null!;
-    private TextBox _streamTitle = null!, _streamLanguage = null!, _keepLanguages = null!;
-    private CheckBox _streamDefault = null!, _streamForced = null!;
+    private Button _applyRecommended = null!;
+    private SelectorBar _tabs = null!;
+    private SelectorBarItem _tabConvert = null!, _tabTags = null!, _tabAdvanced = null!;
+    private ScrollViewer _pageConvert = null!, _pageTags = null!, _pageAdvanced = null!;
+
+    // Dönüştür
+    private VariableSizedWrapGrid _profiles = null!;
+    private TextBlock _summary = null!;
+    private StreamTree _tree = null!;
+    private Border _multiNote = null!;
+    private Border _languageCard = null!;
+    private VariableSizedWrapGrid _languages = null!;
     private Button _applyLanguages = null!;
 
-    // Metaveri sekmesi
+    // Etiketler
     private TextBox _tagTitle = null!, _tagArtist = null!, _tagAlbum = null!, _tagDate = null!, _tagGenre = null!, _tagTrack = null!, _tagComment = null!;
     private CheckBox _clean = null!, _id3v1 = null!;
     private Button _musicBrainz = null!, _acoustId = null!, _tmdb = null!;
+    private ProgressRing _searching = null!;
 
-    // Encode sekmesi
-    private ComboBox _mode = null!, _preset = null!, _tune = null!, _burn = null!;
+    // Gelişmiş
+    private ComboBox _target = null!, _mode = null!, _preset = null!, _tune = null!, _burn = null!;
     private Slider _crf = null!;
-    private Button _detect = null!;
-    private TextBlock _detected = null!;
+    private TextBlock _crfText = null!, _detected = null!;
+    private Button _detect = null!, _reset = null!;
+
+    // Alt çubuk
+    private Border _actionBar = null!;
+    private InfoBar _message = null!;
+    private Button _output = null!, _start = null!, _cancel = null!;
+    private TextBlock _outputText = null!, _queueText = null!;
+    private ToggleSwitch _overwrite = null!;
+    private ProgressBar _progress = null!;
 
     #endregion
 
     private void InitializeComponent()
     {
-        Title = "Nebula Media Manager";
-        SystemBackdrop = new MicaBackdrop();
+        InitializeTitleBar();
+        InitializeEmptyView();
+        InitializeFileList();
+        InitializeEditor();
+        InitializeActionBar();
 
-        InitializeCommands();
-        InitializeStreamsPage();
-        InitializeMetadataPage();
-        InitializeEncodePage();
+        _work = new Grid { ColumnSpacing = 12, RowSpacing = 12, Padding = new Thickness(16, 4, 16, 0), Children = { _listPane, _editor } };
+        _message = new InfoBar { IsOpen = false, Margin = new Thickness(16, 8, 16, 0) };
 
-        _files = new ListView { SelectionMode = ListViewSelectionMode.Extended };
-        _empty = new TextBlock
-        {
-            Text = "Dosyaları buraya sürükleyin\nveya Dosya ekle'ye dokunun",
-            TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Opacity = 0.6,
-        };
-        _overwrite = new CheckBox { Content = "Kaynağın üzerine yaz" };
-        _message = new InfoBar { IsOpen = false };
-
-        // Satırlar: komut çubuğu, içerik, alt bölüm. Sütunlar: dosya listesi, düzenleyici.
         _root = new Grid
         {
             AllowDrop = true,
@@ -77,31 +90,19 @@ partial class MainWindow
                 new RowDefinition { Height = GridLength.Auto },
                 new RowDefinition { Height = new GridLength(1, GridUnitType.Star) },
                 new RowDefinition { Height = GridLength.Auto },
-            },
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 260 },
-                new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) },
+                new RowDefinition { Height = GridLength.Auto },
             },
         };
-        Place(_commands, row: 0, column: 0, columnSpan: 2);
-        Place(_files, row: 1, column: 0);
-        Place(_empty, row: 1, column: 0);
-        Place(_editor, row: 1, column: 1);
-        Place(new StackPanel { Margin = new Thickness(12, 4, 12, 8), Children = { _overwrite, _message } }, row: 2, column: 0, columnSpan: 2);
+        Place(_titleBar, 0);
+        Place(_empty, 1);
+        Place(_work, 1);
+        Place(_message, 2);
+        Place(_actionBar, 3);
         Content = _root;
     }
 
-    private void InitializeCommands()
+    private void InitializeTitleBar()
     {
-        _addFiles = new AppBarButton { Label = "Dosya ekle", Icon = new SymbolIcon(Symbol.OpenFile) };
-        _addFolder = new AppBarButton { Label = "Klasör ekle", Icon = new SymbolIcon(Symbol.Folder) };
-        _remove = new AppBarButton { Label = "Kaldır", Icon = new SymbolIcon(Symbol.Remove) };
-        _start = new AppBarButton { Label = "İşle", Icon = new SymbolIcon(Symbol.Play) };
-        _cancel = new AppBarButton { Label = "İptal", Icon = new SymbolIcon(Symbol.Cancel), IsEnabled = false };
-        _output = new AppBarButton { Label = "Çıktı klasörü", Icon = new SymbolIcon(Symbol.MoveToFolder) };
-        _settingsButton = new AppBarButton { Label = "Ayarlar", Icon = new SymbolIcon(Symbol.Setting) };
-
         // Sıra AppTheme ile aynıdır.
         _themeItems =
         [
@@ -109,65 +110,148 @@ partial class MainWindow
             new RadioMenuFlyoutItem { Text = "Açık", GroupName = "tema" },
             new RadioMenuFlyoutItem { Text = "Koyu", GroupName = "tema" },
         ];
-        _themeButton = new AppBarButton
+        _themeButton = Ui.Labeled(new Button
         {
-            Label = "Tema",
-            Icon = new FontIcon { Glyph = "\uE793" },
+            Content = Ui.Icon("\uE793"),
+            Style = SubtleButton(),
             Flyout = new MenuFlyout { Items = { _themeItems[0], _themeItems[1], _themeItems[2] } },
-        };
-
-        _commands = new CommandBar
+        }, "Tema");
+        _settingsButton = Ui.Labeled(new Button { Content = Ui.Icon("\uE713"), Style = SubtleButton() }, "Ayarlar (Ctrl+,)");
+        _titleBar = new TitleBar
         {
-            DefaultLabelPosition = CommandBarDefaultLabelPosition.Right,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Background = null,
-            PrimaryCommands =
-            {
-                _addFiles, _addFolder, _remove, new AppBarSeparator(),
-                _start, _cancel, new AppBarSeparator(),
-                _output, _themeButton, _settingsButton,
-            },
+            Title = "Nebula Media Manager",
+            IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico"))) },
+            RightHeader = Ui.Row(_themeButton, _settingsButton),
         };
     }
 
-    private void InitializeStreamsPage()
+    private void InitializeEmptyView()
     {
-        _compatibility = new InfoBar { IsOpen = true, IsClosable = false };
-        // Sıra Container ile aynıdır.
-        _target = new ComboBox
-        {
-            Header = "Hedef taşıyıcı",
-            PlaceholderText = "Yalnızca etiketleri güncelle (yerinde)",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Items = { "MKV", "MP4", "WebM", "Opus (yalnızca ses)" },
-        };
-        _tree = new TreeView { SelectionMode = TreeViewSelectionMode.Multiple, CanDragItems = false, AllowDrop = false };
+        _emptyFiles = new Button { Content = "Dosya seç", Style = AccentButton(), MinWidth = 140, MinHeight = 40 };
+        _emptyFolder = new Button { Content = "Klasör seç", MinWidth = 140, MinHeight = 40 };
 
-        _streamTitle = new TextBox { Header = "Parça adı" };
-        _streamLanguage = new TextBox { Header = "Dil (tur, eng…)", Width = 160 };
-        _streamDefault = new CheckBox { Content = "Varsayılan" };
-        _streamForced = new CheckBox { Content = "Zorunlu" };
-        _streamPanel = new StackPanel
+        var title = Ui.Text("Videolarını buraya bırak", "Title");
+        title.HorizontalAlignment = HorizontalAlignment.Center;
+        var detail = Ui.Secondary("MKV, MP4, WebM, Opus, MP3 ve daha fazlası. Dosyalar bilgisayarından çıkmaz.");
+        detail.HorizontalAlignment = HorizontalAlignment.Center;
+        var buttons = Ui.Row(_emptyFiles, _emptyFolder);
+        buttons.HorizontalAlignment = HorizontalAlignment.Center;
+        var features = Ui.Columns(24,
+            (Feature("\uE9D9", "Sorunu gösterir", "Hangi dosyanın neden oynamadığını açıkça yazar."), 1),
+            (Feature("\uE945", "Kodlamadan düzeltir", "Kaliteyi bozmadan, çoğu zaman saniyeler içinde."), 1),
+            (Feature("\uE8EC", "Topluca düzenler", "Etiket, dil ve altyazıları bir kerede değiştirir."), 1));
+        features.Margin = new Thickness(0, 24, 0, 0);
+
+        var content = Ui.Column(16, Ui.Icon("\uE896", 48), title, detail, buttons, features);
+        content.MaxWidth = 720;
+        content.Padding = new Thickness(32);
+        content.VerticalAlignment = VerticalAlignment.Center;
+        _empty = new Grid
         {
-            Spacing = 8,
+            Margin = new Thickness(24, 8, 24, 24),
             Children =
             {
-                _streamTitle, _streamLanguage,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _streamDefault, _streamForced } },
+                new Rectangle
+                {
+                    Style = Ui.Themed("Rectangle", "Stroke=@ControlStrongStrokeColorDefaultBrush", "Fill=@CardBackgroundFillColorDefaultBrush"),
+                    StrokeDashArray = [4, 4], StrokeThickness = 1.5, RadiusX = 12, RadiusY = 12,
+                },
+                content,
             },
         };
-
-        _keepLanguages = new TextBox { Header = "Tutulacak ses ve altyazı dilleri", PlaceholderText = "tur, eng" };
-        _applyLanguages = new Button { Content = "Dil seçimini uygula" };
-
-        _editor = new Pivot { Margin = new Thickness(8, 0, 0, 0) };
-        AddPage("Akışlar", new StackPanel
-        {
-            Children = { _compatibility, _target, _tree, _streamPanel, _keepLanguages, _applyLanguages },
-        });
     }
 
-    private void InitializeMetadataPage()
+    private static StackPanel Feature(string glyph, string title, string text) => Ui.Column(4, new FontIcon
+        { Glyph = glyph, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Left }, Ui.Text(title, "BodyStrong"), Ui.Secondary(text));
+
+    private void InitializeFileList()
+    {
+        _addFiles = Ui.Labeled(new Button { Content = Ui.Icon("\uE710"), Style = SubtleButton() }, "Dosya ekle (Ctrl+O)");
+        _addFolder = Ui.Labeled(new Button { Content = Ui.Icon("\uE8F4"), Style = SubtleButton() }, "Klasör ekle (Ctrl+Shift+O)");
+        _multiSelect = Ui.Labeled(new ToggleButton { Content = Ui.Icon("\uE762"), MinWidth = 40, MinHeight = 40, Background = null, BorderThickness = new Thickness(0) }, "Çoklu seçim");
+        _remove = Ui.Labeled(new Button { Content = Ui.Icon("\uE74D"), Style = SubtleButton() }, "Listeden kaldır (Delete)");
+
+        _filterAll = new SelectorBarItem { Text = "Tümü" };
+        _filterFix = new SelectorBarItem { Text = "Düzeltilecek" };
+        _filterApproved = new SelectorBarItem { Text = "Onaylı" };
+        _filter = new SelectorBar { Items = { _filterAll, _filterFix, _filterApproved }, SelectedItem = _filterAll };
+
+        _files = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(4) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_files, "Dosyalar");
+        _recommendAll = new Button
+        {
+            Content = Ui.Row(Ui.Icon("\uE735", 14), new TextBlock { Text = "Hepsine önerilen ayarı uygula" }),
+            HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40, Margin = new Thickness(8),
+        };
+
+        var tools = Ui.Row(_addFiles, _addFolder, _multiSelect, _remove);
+        tools.Spacing = 0;
+        tools.Margin = new Thickness(4, 4, 4, 0);
+        var list = Ui.Card(_files, 0);
+        _listPane = new Grid
+        {
+            RowDefinitions =
+            {
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = new GridLength(1, GridUnitType.Star) },
+                new RowDefinition { Height = GridLength.Auto },
+            },
+        };
+        foreach (var (element, row) in new (FrameworkElement, int)[] { (tools, 0), (_filter, 1), (list, 2), (_recommendAll, 3) })
+        {
+            Grid.SetRow(element, row);
+            _listPane.Children.Add(element);
+        }
+    }
+
+    private void InitializeEditor()
+    {
+        _title = Ui.Text("", "Subtitle");
+        _title.TextWrapping = TextWrapping.NoWrap;
+        _title.TextTrimming = TextTrimming.CharacterEllipsis;
+        _subtitle = Ui.Secondary();
+        _applyRecommended = new Button { Content = "Öneriyi uygula" };
+        _compatibility = new InfoBar { IsOpen = true, IsClosable = false, ActionButton = _applyRecommended };
+
+        _tabConvert = new SelectorBarItem { Text = "Dönüştür", Icon = Ui.Icon("\uE8AB") };
+        _tabTags = new SelectorBarItem { Text = "Etiketler", Icon = Ui.Icon("\uE8EC") };
+        _tabAdvanced = new SelectorBarItem { Text = "Gelişmiş", Icon = Ui.Icon("\uE9E9") };
+        _tabs = new SelectorBar { Items = { _tabConvert, _tabTags, _tabAdvanced } };
+
+        _pageConvert = Page(BuildConvertPage());
+        _pageTags = Page(BuildTagsPage());
+        _pageAdvanced = Page(BuildAdvancedPage());
+
+        var header = Ui.Column(8, Ui.Column(0, _title, _subtitle), _compatibility, _tabs);
+        _editor = new Grid
+        {
+            RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = new GridLength(1, GridUnitType.Star) } },
+            Children = { header },
+        };
+        foreach (var page in new[] { _pageConvert, _pageTags, _pageAdvanced })
+        {
+            Grid.SetRow(page, 1);
+            _editor.Children.Add(page);
+        }
+    }
+
+    private StackPanel BuildConvertPage()
+    {
+        _profiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 142, ItemHeight = 132 };
+        _summary = Ui.Text("", "BodyStrong");
+        _tree = new StreamTree();
+        _multiNote = Ui.Card(Ui.Text("Birden çok dosya seçili. Hedef, dil ve etiket değişiklikleri hepsine uygulanır. Tek tek akış seçmek için bir dosya seçin."));
+
+        _languages = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 150, ItemHeight = 40 };
+        _applyLanguages = new Button { Content = "Yalnızca işaretli dilleri tut", MinHeight = 40 };
+        _languageCard = Ui.Card(Ui.Column(8, Ui.Text("Dile göre seç", "BodyStrong"),
+            Ui.Secondary("Ses ve altyazılara uygulanır. Dili belirtilmemiş parçalar korunur."), _languages, _applyLanguages));
+
+        return Ui.Column(12, Ui.Text("Ne yapmak istiyorsun?", "BodyStrong"), _profiles, _summary, _multiNote, _tree, _languageCard);
+    }
+
+    private StackPanel BuildTagsPage()
     {
         _tagTitle = new TextBox { Header = "Başlık" };
         _tagArtist = new TextBox { Header = "Sanatçı" };
@@ -175,66 +259,113 @@ partial class MainWindow
         _tagDate = new TextBox { Header = "Tarih" };
         _tagGenre = new TextBox { Header = "Tür" };
         _tagTrack = new TextBox { Header = "Parça no" };
-        _tagComment = new TextBox { Header = "Açıklama" };
+        _tagComment = new TextBox { Header = "Açıklama", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160 };
         _clean = new CheckBox { Content = "Diğer etiketleri temizle (reklam, encoder, istatistik)" };
         _id3v1 = new CheckBox { Content = "MP3'e uyumluluk için ID3v1 de yaz" };
-        _musicBrainz = new Button { Content = "MusicBrainz" };
-        _acoustId = new Button { Content = "AcoustID" };
-        _tmdb = new Button { Content = "TMDB" };
+        _musicBrainz = new Button { Content = Ui.Row(Ui.Icon("\uE8D6"), new TextBlock { Text = "Müzik ara" }), MinHeight = 40 };
+        _acoustId = new Button { Content = Ui.Row(Ui.Icon("\uE928"), new TextBlock { Text = "Sesten tanı" }), MinHeight = 40 };
+        _tmdb = new Button { Content = Ui.Row(Ui.Icon("\uE8B2"), new TextBlock { Text = "Film/dizi ara" }), MinHeight = 40 };
+        ToolTipService.SetToolTip(_musicBrainz, "MusicBrainz");
+        ToolTipService.SetToolTip(_acoustId, "AcoustID, API anahtarı gerekir");
+        ToolTipService.SetToolTip(_tmdb, "TMDB, API anahtarı gerekir");
+        _searching = new ProgressRing { IsActive = false, Width = 20, Height = 20 };
 
-        AddPage("Metaveri", new StackPanel
-        {
-            Children =
-            {
-                _tagTitle, _tagArtist, _tagAlbum, _tagDate, _tagGenre, _tagTrack, _tagComment, _clean, _id3v1,
-                new TextBlock { Text = "Çevrimiçi ara", Margin = new Thickness(0, 8, 0, 0) },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _musicBrainz, _acoustId, _tmdb } },
-            },
-        });
+        return Ui.Column(12,
+            Ui.Card(Ui.Column(8, Ui.Text("Bilgileri otomatik doldur", "BodyStrong"),
+                Ui.Secondary("Sonuçları sen seçersin; İşle'ye basmadan dosyaya yazılmaz."),
+                Ui.Row(_musicBrainz, _acoustId, _tmdb, _searching))),
+            Ui.Card(Ui.Column(12, _tagTitle, Ui.Columns(12, (_tagArtist, 1), (_tagAlbum, 1)),
+                Ui.Columns(12, (_tagDate, 1), (_tagGenre, 1), (_tagTrack, 1)), _tagComment)),
+            Ui.Card(Ui.Column(4, _clean, _id3v1)));
     }
 
-    private void InitializeEncodePage()
+    private StackPanel BuildAdvancedPage()
     {
-        // Sıra EncodeMode ile aynıdır.
-        _mode = new ComboBox
-        {
-            Header = "Kodlama",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Items = { "Yalnızca taşıyıcı gerektirirse", "Önerilen durumlarda", "Her zaman" },
-        };
-        _crf = new Slider { Header = "Kalite (CRF, düşük = daha iyi)", Minimum = 14, Maximum = 28, StepFrequency = 1 };
-        _preset = new ComboBox
-        {
-            Header = "Hız (preset)",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Items = { "veryfast", "fast", "medium", "slow", "slower" },
-        };
-        // Sıra Tune ile aynıdır.
-        _tune = new ComboBox
-        {
-            Header = "Kaynak türü (tune)",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Items = { "Belirtilmedi", "Film", "Animasyon", "Grenli film" },
-        };
-        _detect = new Button { Content = "Kaynağı tespit et" };
-        _detected = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
-        _burn = new ComboBox { Header = "Görüntüye gömülecek altyazı (libass)", HorizontalAlignment = HorizontalAlignment.Stretch };
+        // Sıralar Container, EncodeMode ve Tune ile aynıdır.
+        _target = Choice("Taşıyıcı", "MKV", "MP4", "WebM", "Opus (yalnızca ses)");
+        _mode = Choice("Video ne zaman yeniden kodlansın?", "Yalnızca taşıyıcı gerektirirse", "Önerilen durumlarda", "Her zaman");
+        _crf = new Slider { Header = "Kalite", Minimum = 14, Maximum = 28, StepFrequency = 1, IsThumbToolTipEnabled = false };
+        _crfText = Ui.Secondary();
+        _preset = Choice("Hız", "En hızlı (daha büyük dosya)", "Hızlı", "Dengeli (önerilen)", "Yavaş", "En yavaş (daha küçük dosya)");
+        _tune = Choice("Kaynak türü", "Belirtilmedi", "Film", "Animasyon", "Grenli film");
+        _detect = new Button { Content = "Kaynağı tespit et", VerticalAlignment = VerticalAlignment.Bottom };
+        _detected = Ui.Secondary();
+        _burn = Choice("Görüntüye gömülecek altyazı");
+        _reset = new Button { Content = "Bu dosyanın ayarlarını sıfırla", MinHeight = 40 };
 
-        AddPage("Encode", new StackPanel { Children = { _mode, _crf, _preset, _tune, _detect, _detected, _burn } });
+        return Ui.Column(12,
+            Ui.Card(Ui.Column(12, Ui.Text("Hedef", "BodyStrong"), _target, _mode)),
+            Ui.Card(Ui.Column(12, Ui.Text("Video kalitesi", "BodyStrong"), Ui.Column(0, _crf, _crfText), _preset, Ui.Columns(8, (_tune, 1), (_detect, 0)), _detected)),
+            Ui.Card(Ui.Column(8, Ui.Text("Altyazıyı göm", "BodyStrong"),
+                Ui.Secondary("Altyazı kapatılamaz hale gelir ve video yeniden kodlanır. Altyazı göstermeyen cihazlar içindir."), _burn)),
+            _reset);
     }
 
-    private void AddPage(string header, StackPanel content)
+    private void InitializeActionBar()
     {
-        content.Spacing = 12;
-        content.Padding = new Thickness(0, 0, 16, 16);
-        _editor.Items.Add(new PivotItem { Header = header, Content = new ScrollViewer { Content = content } });
+        _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
+        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40 }, "Çıktı klasörünü seç");
+        _overwrite = new ToggleSwitch { OnContent = "Üzerine yaz", OffContent = "Yeni dosya oluştur" };
+        ToolTipService.SetToolTip(_overwrite, "Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir");
+        _queueText = Ui.Secondary();
+        _queueText.TextAlignment = TextAlignment.Right;
+        _queueText.VerticalAlignment = VerticalAlignment.Center;
+        _start = new Button
+        {
+            Content = Ui.Row(Ui.Icon("\uE768"), new TextBlock { Text = "İşle", FontWeight = FontWeights.SemiBold }),
+            Style = AccentButton(), MinWidth = 140, MinHeight = 44,
+        };
+        Ui.Labeled(_start, "İşle (Ctrl+Enter)");
+        _cancel = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE711"), new TextBlock { Text = "İptal" }), MinWidth = 140, MinHeight = 44 }, "İptal (Esc)");
+        _progress = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
+
+        _actionBar = new Border
+        {
+            Style = Ui.Themed("Border", "Background=@LayerFillColorDefaultBrush", "BorderBrush=@CardStrokeColorDefaultBrush", "BorderThickness=0,1,0,0"),
+            Margin = new Thickness(0, 8, 0, 0),
+            Padding = new Thickness(16, 8, 16, 12),
+            Child = Ui.Column(8, _progress, Ui.Columns(16, (_output, 0), (_overwrite, 0), (_queueText, 1), (_start, 0), (_cancel, 0))),
+        };
     }
 
-    private void Place(FrameworkElement element, int row, int column, int columnSpan = 1)
+    /// <summary>Geniş pencerede liste solda; dar pencerede (tablet dikey) üstte.</summary>
+    private void ArrangePanes(bool wide)
+    {
+        _work.ColumnDefinitions.Clear();
+        _work.RowDefinitions.Clear();
+        if (wide)
+        {
+            _work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star), MinWidth = 320, MaxWidth = 480 });
+            _work.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        }
+        else
+        {
+            _work.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+            _work.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
+        }
+        Grid.SetColumn(_editor, wide ? 1 : 0);
+        Grid.SetRow(_editor, wide ? 0 : 1);
+    }
+
+    private static ScrollViewer Page(StackPanel content)
+    {
+        content.Padding = new Thickness(0, 12, 12, 12);
+        return new ScrollViewer { Content = content, Visibility = Visibility.Collapsed };
+    }
+
+    private static ComboBox Choice(string header, params string[] items)
+    {
+        var box = new ComboBox { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch };
+        foreach (var i in items) box.Items.Add(i);
+        return box;
+    }
+
+    private static Style AccentButton() => (Style)Application.Current.Resources["AccentButtonStyle"];
+    private static Style SubtleButton() => Ui.Themed("Button", "Background=Transparent", "BorderThickness=0", "CornerRadius=4", "MinWidth=40", "MinHeight=40");
+
+    private void Place(FrameworkElement element, int row)
     {
         Grid.SetRow(element, row);
-        Grid.SetColumn(element, column);
-        Grid.SetColumnSpan(element, columnSpan);
         _root.Children.Add(element);
     }
 }

@@ -1,9 +1,13 @@
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using NebulaMediaManager.Core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
+using Windows.System;
 
 namespace NebulaMediaManager;
 
@@ -15,37 +19,85 @@ public sealed partial class MainWindow : Window
 
     private readonly Settings _settings = Settings.Load();
     private readonly HttpClient _http;
+    private readonly List<FileItem> _items = [];
     private CancellationTokenSource? _cts;
     private Task? _running;
     private string? _outputFolder;
 
-    private List<FileItem> Items => _files.Items.Cast<Grid>().Select(g => (FileItem)g.Tag).ToList();
-    private List<FileItem> Selected => _files.SelectedItems.Cast<Grid>().Select(g => (FileItem)g.Tag).ToList();
+    private List<FileItem> Selected => _files.SelectedItems.Cast<FileCard>().Select(c => c.Item).ToList();
 
     public MainWindow(string[] startupFiles)
     {
         _http = OnlineMetadata.CreateHttpClient(_settings);
-        InitializeComponent();
-        ConnectEditor();
+        Title = "Nebula Media Manager";
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        InitializeShell();
+        BuildView();
+        HotReload.Updated += () => DispatcherQueue.TryEnqueue(BuildView);
+        if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
+    }
 
+    /// <summary>Görünümü kurar. Hot Reload sonrasında dosyalar ve seçim korunarak yeniden çağrılır.</summary>
+    private void BuildView()
+    {
+        var selected = _files is null ? [] : Selected;
+        InitializeComponent();
+        SetTitleBar(_titleBar);
+        ConnectList();
+        ConnectEditor();
+        ConnectThemeMenu();
+        ApplyTheme();
+        ShowOutputFolder();
+        FillList(selected);
+        SetBusy(_cts is not null);
+    }
+
+    private void ConnectList()
+    {
         _addFiles.Click += (_, _) => Run(PickFilesAsync);
+        _emptyFiles.Click += (_, _) => Run(PickFilesAsync);
         _addFolder.Click += (_, _) => Run(PickFolderAsync);
+        _emptyFolder.Click += (_, _) => Run(PickFolderAsync);
         _remove.Click += (_, _) => RemoveSelected();
         _start.Click += (_, _) => StartProcessing();
         _cancel.Click += (_, _) => _cts?.Cancel();
         _output.Click += (_, _) => Run(PickOutputAsync);
         _settingsButton.Click += (_, _) => Run(ShowSettingsAsync);
+        _recommendAll.Click += (_, _) => RecommendAll();
+        _multiSelect.Click += (_, _) => _files.SelectionMode =
+            _multiSelect.IsChecked == true ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
+        _filter.SelectionChanged += (_, _) => FillList(Selected);
         _files.SelectionChanged += (_, _) => LoadEditor();
-        _root.DragOver += (_, e) => e.AcceptedOperation = DataPackageOperation.Copy;
+
+        Shortcut(VirtualKey.O, VirtualKeyModifiers.Control, () => Run(PickFilesAsync));
+        Shortcut(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => Run(PickFolderAsync));
+        Shortcut(VirtualKey.Enter, VirtualKeyModifiers.Control, StartProcessing);
+        Shortcut((VirtualKey)188, VirtualKeyModifiers.Control, () => Run(ShowSettingsAsync));
+        // Delete yalnızca liste odaktayken çalışır; metin kutusunda karakter siler.
+        _files.KeyDown += (_, e) => { if (e.Key == VirtualKey.Delete && _cts is null) { RemoveSelected(); e.Handled = true; } };
+        Shortcut(VirtualKey.Escape, VirtualKeyModifiers.None, () => _cts?.Cancel());
+
+        _root.SizeChanged += (_, e) => { if (e.PreviousSize.Width == 0 || e.NewSize.Width >= 900 != e.PreviousSize.Width >= 900) ArrangePanes(e.NewSize.Width >= 900); };
+        _root.DragOver += (_, e) =>
+        {
+            e.AcceptedOperation = _cts is null ? DataPackageOperation.Copy : DataPackageOperation.None;
+            if (e.DragUIOverride is { } ui) ui.Caption = "Listeye ekle";
+        };
         _root.Drop += (_, e) => Run(async () =>
         {
             if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
             var items = await e.DataView.GetStorageItemsAsync();
             await AddAsync(items.SelectMany(i => i is StorageFolder f ? MediaIn(f.Path) : new[] { i.Path }));
         });
-        InitializeShell();
-        LoadEditor();
-        if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
+    }
+
+    private void Shortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, e) => { e.Handled = true; action(); };
+        _root.KeyboardAccelerators.Add(accelerator);
+        _root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     /// <summary>Olay işleyicilerindeki hataları yutmak yerine gösterir.</summary>
@@ -56,15 +108,25 @@ public sealed partial class MainWindow : Window
         catch (Exception e) { Show(e.Message, InfoBarSeverity.Error); }
     }
 
-    private void Show(string text, InfoBarSeverity severity)
+    private void Show(string text, InfoBarSeverity severity, string? revealPath = null)
     {
         _message.Message = text;
         _message.Severity = severity;
+        _message.ActionButton = null;
+        if (revealPath is not null)
+        {
+            var open = new Button { Content = "Klasörde göster" };
+            open.Click += (_, _) => Reveal(revealPath);
+            _message.ActionButton = open;
+        }
         _message.IsOpen = true;
     }
 
+    private static void Reveal(string path) => Process.Start("explorer.exe", $"/select,\"{path}\"");
+
     private async Task PickFilesAsync()
     {
+        if (_cts is not null) return;
         var picker = new FileOpenPicker(AppWindow.Id);
         foreach (var e in Extensions) picker.FileTypeFilter.Add(e);
         await AddAsync((await picker.PickMultipleFilesAsync()).Select(f => f.Path));
@@ -72,13 +134,20 @@ public sealed partial class MainWindow : Window
 
     private async Task PickFolderAsync()
     {
+        if (_cts is not null) return;
         if (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync() is { } folder) await AddAsync(MediaIn(folder.Path));
     }
 
     private async Task PickOutputAsync()
     {
         _outputFolder = (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync())?.Path;
-        Show(_outputFolder is null ? "Çıktı, kaynak dosyanın yanına yazılacak." : $"Çıktı klasörü: {_outputFolder}", InfoBarSeverity.Informational);
+        ShowOutputFolder();
+    }
+
+    private void ShowOutputFolder()
+    {
+        _outputText.Text = _outputFolder is null ? "Kaynakla aynı klasör" : Path.GetFileName(_outputFolder.TrimEnd('\\'));
+        ToolTipService.SetToolTip(_output, _outputFolder ?? "Çıktı, kaynak dosyanın yanına yazılır");
     }
 
     private static IEnumerable<string> MediaIn(string folder) => Directory.EnumerateFiles(folder, "*", new EnumerationOptions
@@ -89,23 +158,99 @@ public sealed partial class MainWindow : Window
         var errors = new List<string>();
         foreach (var path in paths.ToList())
         {
-            if (Items.Any(i => i.Job.File.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+            if (_items.Any(i => i.Job.File.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
             try
             {
                 var item = new FileItem(await MediaAnalyzer.AnalyzeAsync(path));
-                _files.Items.Add(item.View);
-                _empty.Visibility = Visibility.Collapsed;
-                if (_files.SelectedItems.Count == 0) _files.SelectedItems.Add(item.View);
+                item.Changed += () => ItemChanged(item);
+                _items.Add(item);
+                FillList(Selected is { Count: > 0 } current ? current : [item]);
+                _ = LoadThumbnailAsync(item);
             }
             catch (Exception e) { errors.Add($"{Path.GetFileName(path)}: {e.Message}"); }
         }
         if (errors.Count > 0) Show(string.Join('\n', errors), InfoBarSeverity.Warning);
     }
 
-    private void RemoveSelected()
+    private async Task LoadThumbnailAsync(FileItem item)
     {
-        foreach (var item in Selected) _files.Items.Remove(item.View);
-        _empty.Visibility = _files.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        try { item.Thumbnail = await Thumbnails.CreateAsync(item.Job.File); }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { return; } // simge görünür kalır
+        CardOf(item)?.Refresh();
+    }
+
+    private FileCard? CardOf(FileItem item) => _files.Items.Cast<FileCard>().FirstOrDefault(c => c.Item == item);
+
+    private void ItemChanged(FileItem item)
+    {
+        CardOf(item)?.Refresh();
+        if (item.Progress is null) UpdateQueueText();
+    }
+
+    /// <summary>Süzgece uyan dosyaları gösterir ve seçimi korur.</summary>
+    private void FillList(List<FileItem> select)
+    {
+        bool outer = _loading;
+        _loading = true;
+        var visible = _items.Where(i => _filter.SelectedItem == _filterFix ? i.NeedsAttention
+            : _filter.SelectedItem != _filterApproved || !i.NeedsAttention).ToList();
+        for (int i = _files.Items.Count - 1; i >= 0; i--)
+            if (!visible.Contains(((FileCard)_files.Items[i]).Item)) _files.Items.RemoveAt(i);
+        for (int i = 0; i < visible.Count; i++)
+            if (i >= _files.Items.Count || ((FileCard)_files.Items[i]).Item != visible[i]) _files.Items.Insert(i, Card(visible[i]));
+        foreach (var card in _files.Items.Cast<FileCard>().Where(c => select.Contains(c.Item) && !_files.SelectedItems.Contains(c)))
+            _files.SelectedItems.Add(card);
+        if (_files.SelectedItems.Count == 0 && _files.Items.Count > 0) _files.SelectedItems.Add(_files.Items[0]);
+        _loading = outer;
+
+        int fix = _items.Count(i => i.NeedsAttention);
+        (_filterAll.Text, _filterFix.Text, _filterApproved.Text) = ($"Tümü {_items.Count}", $"Düzeltilecek {fix}", $"Onaylı {_items.Count - fix}");
+        bool any = _items.Count > 0;
+        _empty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        _work.Visibility = _actionBar.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        UpdateQueueText();
+        LoadEditor();
+    }
+
+    private FileCard Card(FileItem item)
+    {
+        var card = new FileCard(item);
+        var play = new MenuFlyoutItem { Text = "Oynat", Icon = Ui.Icon("\uE768") };
+        play.Click += (_, _) => Run(() => { Process.Start(new ProcessStartInfo(item.ResultPath ?? item.Job.File.Path) { UseShellExecute = true }); return Task.CompletedTask; });
+        var show = new MenuFlyoutItem { Text = "Klasörde göster", Icon = Ui.Icon("\uE838") };
+        show.Click += (_, _) => Reveal(item.ResultPath ?? item.Job.File.Path);
+        var remove = new MenuFlyoutItem { Text = "Listeden kaldır", Icon = Ui.Icon("\uE74D") };
+        remove.Click += (_, _) => { if (_cts is null) Remove([item]); };
+        card.ContextFlyout = new MenuFlyout { Items = { play, show, new MenuFlyoutSeparator(), remove } };
+        return card;
+    }
+
+    private void RemoveSelected() => Remove(Selected);
+
+    private void Remove(List<FileItem> items)
+    {
+        foreach (var item in items) _items.Remove(item);
+        FillList(Selected.Except(items).ToList());
+    }
+
+    private void RecommendAll()
+    {
+        foreach (var item in _items) if (item.Recommended is { } p && p != item.Profile) item.Apply(p);
+        LoadEditor();
+        Show("Önerilen ayarlar uygulandı. Kontrol edip İşle'ye basabilirsin.", InfoBarSeverity.Informational);
+    }
+
+    private List<FileItem> Queue => _items.Where(i => !i.Done && !i.NothingToDo).ToList();
+
+    private void UpdateQueueText()
+    {
+        if (_cts is not null) return;
+        _recommendAll.Visibility = _items.Count > 1 && _items.Any(i => !i.Done && i.Recommended is { } p && p != i.Profile) ? Visibility.Visible : Visibility.Collapsed;
+        var queue = Queue;
+        int encode = queue.Count(i => !i.TagsOnly && JobSummary.Of(i.Job).EncodesVideo);
+        _queueText.Text = queue.Count == 0 ? "Yapılacak iş yok" : $"{queue.Count} dosya hazır · " +
+            (encode == 0 ? "video yeniden kodlanmaz, hızlı sürer" : $"{encode} video yeniden kodlanacak, uzun sürebilir");
+        _start.IsEnabled = queue.Count > 0;
     }
 
     private void StartProcessing()
@@ -116,47 +261,63 @@ public sealed partial class MainWindow : Window
 
     private async Task ProcessAsync()
     {
-        var queue = Items.Where(i => !i.Done).ToList();
-        if (queue.Count == 0) { Show("İşlenecek dosya yok.", InfoBarSeverity.Informational); return; }
-        bool overwrite = _overwrite.IsChecked == true;
+        var queue = Queue;
+        if (queue.Count == 0) { Show("Yapılacak iş yok.", InfoBarSeverity.Informational); return; }
+        bool overwrite = _overwrite.IsOn;
         using var cts = _cts = new CancellationTokenSource();
+        _message.IsOpen = false;
         SetBusy(true);
-        int ok = 0, failed = 0, skipped = 0;
+        int ok = 0, failed = 0;
+        bool cancelled = false;
+        string? lastResult = null;
+        var clock = Stopwatch.StartNew();
         try
         {
-            int index = 0;
-            foreach (var item in queue)
+            for (int index = 0; index < queue.Count; index++)
             {
-                int position = index++;
-                UpdateTray($"{item.Job.File.Name} ({position + 1}/{queue.Count})", (double)position / queue.Count);
-                if (item.NothingToDo) { item.Finish("Değişiklik yok, atlandı", false); skipped++; continue; }
+                var item = queue[index];
+                int position = index;
+                bool active = true;
+                void Report(double v)
+                {
+                    // Progress bildirimleri sıraya girer; dosya bittikten sonra gelen eski değer yok sayılır.
+                    if (!active) return;
+                    item.ShowProgress(v);
+                    ShowTotal((position + v) / queue.Count, $"{item.Job.File.Name} ({position + 1}/{queue.Count})", clock.Elapsed);
+                }
                 try
                 {
-                    item.ShowProgress(0);
-                    var result = item.TagsOnly ? await WriteTagsAsync(item)
-                        : await JobRunner.RunAsync(item.Job, _outputFolder, overwrite, new Progress<double>(v =>
-                        {
-                            if (_cts != cts || item.Done) return;
-                            item.ShowProgress(v);
-                            UpdateTray($"{item.Job.File.Name} ({position + 1}/{queue.Count}) %{v * 100:0}", (position + v) / queue.Count);
-                        }), cts.Token);
-                    item.Finish($"Tamamlandı → {Path.GetFileName(result)}", true);
+                    Report(0);
+                    lastResult = item.TagsOnly ? await WriteTagsAsync(item)
+                        : await JobRunner.RunAsync(item.Job, _outputFolder, overwrite, new Progress<double>(Report), cts.Token);
+                    active = false;
+                    item.Finish("→ " + Path.GetFileName(lastResult), true, result: lastResult);
                     ok++;
                 }
-                catch (OperationCanceledException) { item.Finish("İptal edildi", false); break; }
+                catch (OperationCanceledException) { active = false; item.Finish("İptal edildi", false); cancelled = true; break; }
                 catch (Exception e)
                 {
-                    item.Finish("Hata: " + e.Message, false);
-                    Show($"{item.Job.File.Name}: {e.Message}", InfoBarSeverity.Error);
+                    active = false;
+                    item.Finish(e.Message, false, failed: true);
                     failed++;
                 }
             }
         }
         finally { _cts = null; SetBusy(false); }
-        var summary = $"{ok} dosya tamamlandı" + (failed > 0 ? $", {failed} hata" : "");
+
+        var summary = (cancelled ? "İptal edildi. " : "") + $"{ok} dosya tamamlandı" + (failed > 0 ? $", {failed} dosyada hata oluştu. Ayrıntı için dosyanın üzerine gel." : ".");
         UpdateTray(summary, null);
         if (!AppWindow.IsVisible) _tray.Notify(Title, summary);
-        if (failed == 0) Show($"{ok}/{queue.Count - skipped} dosya tamamlandı" + (skipped > 0 ? $", {skipped} dosyada değişiklik gerekmedi." : "."), ok == queue.Count - skipped ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        Show(summary, failed > 0 ? InfoBarSeverity.Error : cancelled ? InfoBarSeverity.Warning : InfoBarSeverity.Success, lastResult);
+    }
+
+    private void ShowTotal(double fraction, string text, TimeSpan elapsed)
+    {
+        _progress.Value = fraction;
+        // İlk saniyelerdeki tahmin yanıltıcıdır.
+        var remaining = fraction > 0.03 && elapsed.TotalSeconds > 5 ? " · " + Describe.Remaining(elapsed * ((1 - fraction) / fraction)) : "";
+        _queueText.Text = $"{text} · %{fraction * 100:0}{remaining}";
+        UpdateTray($"{text} %{fraction * 100:0}", fraction);
     }
 
     private async Task<string> WriteTagsAsync(FileItem item)
@@ -175,12 +336,17 @@ public sealed partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        _start.IsEnabled = _remove.IsEnabled = _editor.IsEnabled = !busy;
-        _cancel.IsEnabled = busy;
+        foreach (var c in new Control[] { _addFiles, _addFolder, _remove, _recommendAll, _output, _overwrite, _settingsButton }) c.IsEnabled = !busy;
+        foreach (var page in new[] { _pageConvert, _pageTags, _pageAdvanced }) page.IsEnabled = !busy;
+        _applyRecommended.IsEnabled = !busy;
+        _start.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        _cancel.Visibility = _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        if (!busy) UpdateQueueText();
     }
 
     private async Task ShowSettingsAsync()
     {
+        if (_cts is not null) return;
         var acoustId = new PasswordBox { Header = "AcoustID API anahtarı", Password = _settings.AcoustIdKey };
         var tmdb = new PasswordBox { Header = "TMDB API anahtarı (v3)", Password = _settings.TmdbKey };
         var agent = new TextBox { Header = "MusicBrainz istemci adı", Text = _settings.UserAgent };

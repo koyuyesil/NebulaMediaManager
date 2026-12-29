@@ -1,24 +1,25 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using NebulaMediaManager.Core;
 
 namespace NebulaMediaManager;
 
-/// <summary>Sağdaki düzenleyici. Değişiklikler listede seçili bütün dosyalara uygulanır; ağaç ilk seçili dosyayı gösterir.</summary>
+/// <summary>Sağdaki düzenleyici. Hedef, dil ve etiket değişiklikleri seçili bütün dosyalara uygulanır.</summary>
 public sealed partial class MainWindow
 {
-    private readonly Dictionary<TreeViewNode, StreamChoice> _streamNodes = [];
-    private readonly Dictionary<TreeViewNode, Action<Job, bool>> _metadataNodes = [];
-    private readonly HashSet<TreeViewNode> _unsupported = [];
+    private static readonly Profile[] VideoProfiles = [Profile.QuickFix, Profile.PlayAnywhere, Profile.Archive, Profile.Web, Profile.AudioOnly];
+    private static readonly Profile[] AudioProfiles = [Profile.TagsOnly, Profile.AudioOnly, Profile.Archive];
 
-    private StreamChoice? _editing;
+    /// <summary>Hız listesiyle aynı sırada x264 adları.</summary>
+    private static readonly string[] Presets = ["veryfast", "fast", "medium", "slow", "slower"];
 
     /// <summary>Etiket adı → metin kutusu.</summary>
     private Dictionary<string, TextBox> _tags = null!;
-
+    private readonly Dictionary<string, string> _loadedTags = [];
     /// <summary>Denetimler koddan doldurulurken değişiklik olaylarını susturur.</summary>
     private bool _loading;
+    private FileItem? _shown;
 
     private void ConnectEditor()
     {
@@ -28,39 +29,47 @@ public sealed partial class MainWindow
             ["genre"] = _tagGenre, ["track"] = _tagTrack, ["comment"] = _tagComment,
         };
         foreach (var (key, box) in _tags)
-            box.TextChanged += (_, _) => Change(j => { if (box.Text == "") j.Tags.Remove(key); else j.Tags[key] = box.Text; });
+            box.TextChanged += (_, _) =>
+            {
+                // WinUI bu olayı gecikmeli gönderir; koddan yazılan metin de _loading kapandıktan sonra buraya düşer.
+                // Karşılaştırma olmazsa yalnızca dosya seçmek etiketleri değiştirir, çoklu seçimde siler.
+                if (box.Text == _loadedTags.GetValueOrDefault(key, "")) return;
+                _loadedTags[key] = box.Text;
+                Change(i => { if (box.Text == "") i.Job.Tags.Remove(key); else i.Job.Tags[key] = box.Text; });
+            };
 
+        _tabs.SelectionChanged += (_, _) => ShowPage();
+        _tabs.SelectedItem = _tabConvert;
+        _applyRecommended.Click += (_, _) => { foreach (var i in Selected) if (i.Recommended is { } p) i.Apply(p); Refresh(); };
         _applyLanguages.Click += (_, _) => ApplyLanguages();
         _detect.Click += (_, _) => Run(DetectAsync);
+        _reset.Click += (_, _) => { foreach (var i in Selected) i.Reset(); Refresh(); };
         _musicBrainz.Click += (_, _) => Run(() => SearchAsync(MusicBrainz));
         _acoustId.Click += (_, _) => Run(() => SearchAsync((o, j) => o.SearchAcoustIdAsync(j.File)));
         _tmdb.Click += (_, _) => Run(() => SearchAsync((o, j) => o.SearchTmdbAsync(j.File.Name)));
 
-        _target.SelectionChanged += (_, _) => Change(j => j.Target = (Container)_target.SelectedIndex, i => i.TagsOnly = false, refresh: true);
-        _mode.SelectionChanged += (_, _) => Change(j => j.Mode = (EncodeMode)_mode.SelectedIndex, refresh: true);
-        _crf.ValueChanged += (_, _) => Change(j => j.Crf = (int)_crf.Value);
-        _preset.SelectionChanged += (_, _) => Change(j => j.Preset = (string)_preset.SelectedItem);
-        _tune.SelectionChanged += (_, _) => Change(j => j.Tune = (Tune)_tune.SelectedIndex);
+        _target.SelectionChanged += (_, _) => Change(i =>
+        {
+            if (i.TagsOnly) i.Apply(Profile.AudioOnly);
+            i.Job.Target = (Container)_target.SelectedIndex;
+        }, refresh: true);
+        _mode.SelectionChanged += (_, _) => ChangeVideo(j => j.Mode = (EncodeMode)_mode.SelectedIndex, refresh: true);
+        _crf.ValueChanged += (_, _) => { ShowQuality(); ChangeVideo(j => j.Crf = (int)_crf.Value); };
+        _preset.SelectionChanged += (_, _) => ChangeVideo(j => j.Preset = Presets[_preset.SelectedIndex]);
+        _tune.SelectionChanged += (_, _) => ChangeVideo(j => j.Tune = (Tune)_tune.SelectedIndex);
         _burn.SelectionChanged += (_, _) =>
         {
-            if (_loading || Selected is not [var item, ..]) return;
+            if (_loading || _shown is not { } item) return;
             var subtitle = (_burn.SelectedItem as ComboBoxItem)?.Tag as MediaStream;
-            ChangeOne(item, j =>
-            {
-                j.BurnSubtitle = subtitle;
-                // Görüntüye gömülen altyazı ayrıca taşınırsa ekranda iki kez görünür.
-                foreach (var c in j.Choices.Where(c => ReferenceEquals(c.Source, subtitle))) c.Selected = false;
-            });
+            item.Job.BurnSubtitle = subtitle;
+            // Görüntüye gömülen altyazı ayrıca taşınırsa ekranda iki kez görünür.
+            foreach (var c in item.Job.Choices.Where(c => ReferenceEquals(c.Source, subtitle))) c.Selected = false;
+            item.MarkChanged();
+            Refresh();
         };
-        OnCheck(_clean, v => Change(j => j.CleanTags = v));
+        OnCheck(_clean, v => Change(i => i.Job.CleanTags = v));
         OnCheck(_id3v1, v => { if (_loading) return; _settings.WriteId3v1 = v; _settings.Save(); Change(_ => { }); });
-
-        _tree.SelectionChanged += (_, _) => TreeChecked();
-        _tree.ItemInvoked += (_, e) => EditStream(e.InvokedItem is TreeViewNode n ? _streamNodes.GetValueOrDefault(n) : null);
-        _streamTitle.TextChanged += (_, _) => ChangeStream(s => s.Title = _streamTitle.Text);
-        _streamLanguage.LostFocus += (_, _) => ChangeStream(s => s.Language = _streamLanguage.Text = Languages.Normalize(_streamLanguage.Text), refresh: true);
-        OnCheck(_streamDefault, v => ChangeStream(s => s.Default = v));
-        OnCheck(_streamForced, v => ChangeStream(s => s.Forced = v));
+        _tree.Changed += () => { _shown?.MarkChanged(); Refresh(); };
     }
 
     private static void OnCheck(CheckBox box, Action<bool> action)
@@ -69,222 +78,226 @@ public sealed partial class MainWindow
         box.Unchecked += (_, _) => action(false);
     }
 
-    private void Change(Action<Job> action, Action<FileItem>? itemAction = null, bool refresh = false)
+    private void ShowPage()
+    {
+        _pageConvert.Visibility = _tabs.SelectedItem == _tabConvert ? Visibility.Visible : Visibility.Collapsed;
+        _pageTags.Visibility = _tabs.SelectedItem == _tabTags ? Visibility.Visible : Visibility.Collapsed;
+        _pageAdvanced.Visibility = _tabs.SelectedItem == _tabAdvanced ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Change(Action<FileItem> action, bool refresh = false)
     {
         if (_loading) return;
         foreach (var item in Selected)
         {
-            action(item.Job);
-            itemAction?.Invoke(item);
+            action(item);
             item.MarkChanged();
         }
         if (refresh) Refresh();
     }
 
-    private void ChangeOne(FileItem item, Action<Job> action)
+    /// <summary>Video ayarları ses dosyalarını "değiştirildi" saymasın.</summary>
+    private void ChangeVideo(Action<Job> action, bool refresh = false)
     {
-        action(item.Job);
-        item.MarkChanged();
-        Refresh();
+        if (_loading) return;
+        foreach (var item in Selected.Where(i => i.Job.File.Video is not null))
+        {
+            action(item.Job);
+            item.MarkChanged();
+        }
+        if (refresh) Refresh();
     }
 
-    /// <summary>Bir ComboBox kendi seçim olayı sürerken yeniden doldurulursa WinUI çöker; olay bitince yenilenir.</summary>
+    /// <summary>Bir denetim kendi olayı sürerken yeniden doldurulursa WinUI çöker; olay bitince yenilenir.</summary>
     private void Refresh() => DispatcherQueue.TryEnqueue(LoadEditor);
-
-    private void ChangeStream(Action<StreamChoice> action, bool refresh = false)
-    {
-        if (_loading || _editing is null || Selected is not [var item, ..]) return;
-        action(_editing);
-        item.MarkChanged();
-        if (refresh) BuildTree(item);
-    }
 
     private void LoadEditor()
     {
+        if (_loading) return;
         _loading = true;
         try
         {
             var selected = Selected;
             _editor.Visibility = selected.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (selected.Count == 0) return;
+            if (selected.Count == 0) { _shown = null; return; }
             var item = selected[0];
-            var job = item.Job;
-
-            _compatibility.Title = item.StatusText;
-            var reasons = item.Compatibility.Reasons.ToList();
-            if (job.Target != Container.Mkv && job.File.Of(StreamType.Subtitle).Any(s => s.Format is "ASS" or "SSA" || s.IsImageSubtitle))
-                reasons.Add("Altyazıyı birebir korumak için MKV seçin");
-            if (item.Compatibility.EncodeVideo && job.Mode == EncodeMode.OnlyIfContainerRequires)
-                reasons.Add("Kodlamak için: Encode sekmesi → Kodlama → Önerilen durumlarda");
-            if (item.Job.File.Video is { Hdr: true }) reasons.Add("HDR: H.264'e kodlanırsa renkler soluk görünebilir");
-            _compatibility.Message = string.Join("\n", reasons);
-            _compatibility.Severity = item.Compatibility.Status switch
-            {
-                CompatibilityStatus.Approved => InfoBarSeverity.Success,
-                CompatibilityStatus.FixWithoutEncoding => InfoBarSeverity.Informational,
-                CompatibilityStatus.Partial => InfoBarSeverity.Warning,
-                _ => InfoBarSeverity.Error,
-            };
-            _target.SelectedIndex = item.TagsOnly ? -1 : (int)job.Target;
-
-            foreach (var (key, box) in _tags)
-            {
-                var values = selected.Select(i => i.Job.Tags.GetValueOrDefault(key, "")).Distinct().ToList();
-                box.Text = values.Count == 1 ? values[0] : "";
-                box.PlaceholderText = values.Count == 1 ? "" : "(farklı değerler; yazarsanız hepsine uygulanır)";
-            }
-            _clean.IsChecked = job.CleanTags;
-            _id3v1.IsChecked = _settings.WriteId3v1;
-
-            _mode.SelectedIndex = (int)job.Mode;
-            _crf.Value = job.Crf;
-            _preset.SelectedItem = job.Preset;
-            _tune.SelectedIndex = (int)job.Tune;
-            _detected.Text = "";
-            _burn.Items.Clear();
-            _burn.Items.Add(new ComboBoxItem { Content = "Yok" });
-            _burn.SelectedIndex = 0;
-            foreach (var s in job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle))
-            {
-                _burn.Items.Add(new ComboBoxItem { Content = Describe(s, s.Language), Tag = s });
-                if (ReferenceEquals(job.BurnSubtitle, s)) _burn.SelectedIndex = _burn.Items.Count - 1;
-            }
-            BuildTree(item);
-            EditStream(_editing is not null && job.Choices.Contains(_editing) ? _editing : null);
+            bool many = selected.Count > 1;
+            // Ses dosyasında ilk iş genellikle etikettir.
+            if (item != _shown && !many && _tabs.SelectedItem != _tabAdvanced) _tabs.SelectedItem = item.TagsOnly ? _tabTags : _tabConvert;
+            _shown = item;
+            LoadHeader(selected);
+            LoadConvertPage(selected);
+            LoadTagsPage(selected);
+            LoadAdvancedPage(item, many);
+            ShowPage();
         }
         finally { _loading = false; }
     }
 
-    private void BuildTree(FileItem item)
+    private void LoadHeader(List<FileItem> selected)
     {
-        bool outer = _loading;
-        _loading = true;
+        var item = selected[0];
+        bool many = selected.Count > 1;
+        _title.Text = many ? $"{selected.Count} dosya seçili" : item.Job.File.Name;
+        _subtitle.Text = many ? "" : Describe.File(item.Job.File);
+        _subtitle.Visibility = _compatibility.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        _compatibility.Title = item.StatusText;
+        var reasons = item.Compatibility.Reasons.ToList();
+        if (item.Compatibility.Status == CompatibilityStatus.Approved) reasons.Add("Yaygın oynatıcılarda sorunsuz çalışması beklenir.");
+        if (item.Job.File.Video is { Hdr: true }) reasons.Add("HDR: H.264'e kodlanırsa renkler soluk görünebilir");
+        _compatibility.Message = string.Join(" · ", reasons);
+        _compatibility.Severity = item.Compatibility.Status switch
+        {
+            CompatibilityStatus.Approved => InfoBarSeverity.Success,
+            CompatibilityStatus.FixWithoutEncoding => InfoBarSeverity.Informational,
+            CompatibilityStatus.Partial => InfoBarSeverity.Warning,
+            _ => InfoBarSeverity.Error,
+        };
+        _compatibility.ActionButton = item.Recommended is { } p && p != item.Profile ? _applyRecommended : null;
+    }
+
+    private void LoadConvertPage(List<FileItem> selected)
+    {
+        var item = selected[0];
+        bool many = selected.Count > 1;
+        var options = selected.All(i => i.Job.File.Video is null) ? AudioProfiles : VideoProfiles;
+        _profiles.Children.Clear();
+        foreach (var p in options)
+            _profiles.Children.Add(ProfileButton(p, selected.All(i => i.Profile == p), !many && item.Recommended == p));
+
+        var summary = item.TagsOnly ? "Yalnızca etiketler değişir; sese dokunulmaz." : JobSummary.Of(item.Job).ToString();
+        if (!item.TagsOnly && item.Job.Target != Container.Mkv && item.Job.File.Of(StreamType.Subtitle).Any(s => s.Format is "ASS" or "SSA" || s.IsImageSubtitle))
+            summary += "\nAltyazıları birebir korumak için Arşivle'yi seç.";
+        _summary.Text = summary;
+        _summary.Visibility = _tree.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        _multiNote.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
+        if (!many) _tree.Load(item);
+
+        var languages = selected.Where(i => !i.TagsOnly).SelectMany(i => i.Job.Choices)
+            .Where(c => c.Source.Type != StreamType.Video && c.Language != "").Select(c => c.Language).Distinct().OrderBy(Describe.Language).ToList();
+        _languageCard.Visibility = languages.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _languages.Children.Clear();
+        foreach (var code in languages)
+        {
+            bool on = selected.Any(i => i.Job.Choices.Any(c => c.Language == code && c.Selected));
+            _languages.Children.Add(new CheckBox { Content = Describe.Language(code), Tag = code, IsChecked = on });
+        }
+    }
+
+    private ToggleButton ProfileButton(Profile profile, bool on, bool recommended)
+    {
+        var (title, detail, glyph) = Describe.Profile(profile);
+        var top = Ui.Row(Ui.Icon(glyph, 20));
+        if (recommended) top.Children.Add(Ui.Chip("Önerilen", Tone.Success));
+        // Seçili düğmenin zemini vurgu rengi olduğundan yazılar rengini düğmeden alır.
+        var button = new ToggleButton
+        {
+            IsChecked = on, Width = 134, Height = 124,
+            HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(12),
+            Content = Ui.Column(4, top, new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                new TextBlock { Text = detail, FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 }),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{title}. {detail}");
+        button.Click += (_, _) =>
+        {
+            // Karışık seçimde video hedefleri ses dosyalarına uygulanmaz.
+            foreach (var i in Selected) if (i.Job.File.Video is not null || AudioProfiles.Contains(profile)) i.Apply(profile);
+            Refresh();
+        };
+        return button;
+    }
+
+    private void LoadTagsPage(List<FileItem> selected)
+    {
+        foreach (var (key, box) in _tags)
+        {
+            var values = selected.Select(i => i.Job.Tags.GetValueOrDefault(key, "")).Distinct().ToList();
+            var text = values.Count == 1 ? values[0] : "";
+            _loadedTags[key] = text;
+            if (box.Text != text) box.Text = text;
+            box.PlaceholderText = values.Count == 1 ? "" : "Farklı değerler; yazarsan hepsi değişir";
+        }
+        _clean.IsChecked = selected[0].Job.CleanTags;
+        _id3v1.IsChecked = _settings.WriteId3v1;
+        _id3v1.Visibility = selected.Any(i => i.Job.File.Path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) ? Visibility.Visible : Visibility.Collapsed;
+        bool video = selected[0].Job.File.Video is not null;
+        _tmdb.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+        _musicBrainz.Visibility = _acoustId.Visibility = video ? Visibility.Collapsed : Visibility.Visible;
+        // Arama tek dosya içindir; sonucu birden çok dosyaya yazmak yanlış olur.
+        _tmdb.IsEnabled = _musicBrainz.IsEnabled = _acoustId.IsEnabled = selected.Count == 1;
+    }
+
+    private void LoadAdvancedPage(FileItem item, bool many)
+    {
         var job = item.Job;
-        _tree.SelectedNodes.Clear();
-        _tree.RootNodes.Clear();
-        _streamNodes.Clear();
-        _metadataNodes.Clear();
-        _unsupported.Clear();
-        var check = new List<TreeViewNode>();
-
-        foreach (var (type, label) in new[] { (StreamType.Video, "Video"), (StreamType.Audio, "Sesler"), (StreamType.Subtitle, "Altyazılar") })
+        _target.SelectedIndex = item.TagsOnly ? -1 : (int)job.Target;
+        _target.PlaceholderText = "Yalnızca etiketler (yerinde)";
+        _mode.SelectedIndex = (int)job.Mode;
+        _crf.Value = job.Crf;
+        ShowQuality();
+        _preset.SelectedIndex = Array.IndexOf(Presets, job.Preset);
+        _tune.SelectedIndex = (int)job.Tune;
+        _detect.IsEnabled = item.Job.File.Video is not null;
+        if (!_detecting) _detected.Text = "";
+        _detected.Visibility = _detected.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+        _burn.IsEnabled = !many;
+        _burn.Items.Clear();
+        _burn.Items.Add(new ComboBoxItem { Content = "Yok" });
+        _burn.SelectedIndex = 0;
+        foreach (var s in job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle))
         {
-            var choices = job.Choices.Where(c => c.Source.Type == type).ToList();
-            if (choices.Count == 0) continue;
-            var parent = new TreeViewNode { Content = label, IsExpanded = true };
-            bool opusTaken = false;
-            foreach (var choice in choices)
-            {
-                var plan = ContainerRules.Plan(choice.Source, job, item.Compatibility);
-                bool unsupported = !item.TagsOnly && plan.Action == StreamAction.Unsupported;
-                var note = item.TagsOnly ? "dokunulmaz" : plan.Note;
-                if (!item.TagsOnly && job.Target == Container.Opus && type == StreamType.Audio && choice.Selected)
-                {
-                    if (opusTaken) note = "Opus tek ses taşır, atlanır";
-                    opusTaken = true;
-                }
-                var node = new TreeViewNode { Content = $"{Describe(choice.Source, choice.Language)}  →  {note}" };
-                parent.Children.Add(node);
-                _streamNodes[node] = choice;
-                if (unsupported) _unsupported.Add(node);
-                else if (choice.Selected) check.Add(node);
-            }
-            _tree.RootNodes.Add(parent);
-        }
-
-        var metadata = new TreeViewNode { Content = "Metaveri", IsExpanded = true };
-        AddMetadata("Etiketler", job.KeepTags, (j, v) => j.KeepTags = v);
-        if (job.File.HasChapters) AddMetadata("Bölümler", job.KeepChapters, (j, v) => j.KeepChapters = v);
-        if (job.File.CoverIndex >= 0) AddMetadata("Kapak resmi", job.KeepCover, (j, v) => j.KeepCover = v);
-        if (job.File.AttachmentCount > 0) AddMetadata($"Yazı tipleri ve ekler ({job.File.AttachmentCount}, yalnızca MKV)", job.KeepAttachments, (j, v) => j.KeepAttachments = v);
-        _tree.RootNodes.Add(metadata);
-        foreach (var n in check) _tree.SelectedNodes.Add(n);
-        _loading = outer;
-
-        void AddMetadata(string label, bool on, Action<Job, bool> set)
-        {
-            var node = new TreeViewNode { Content = label };
-            metadata.Children.Add(node);
-            _metadataNodes[node] = set;
-            if (on) check.Add(node);
+            _burn.Items.Add(new ComboBoxItem { Content = $"{Describe.Language(s.Language)} · {Describe.Stream(s)}", Tag = s });
+            if (ReferenceEquals(job.BurnSubtitle, s)) _burn.SelectedIndex = _burn.Items.Count - 1;
         }
     }
 
-    private void TreeChecked()
-    {
-        if (_loading || Selected is not [var item, ..]) return;
-        var on = _tree.SelectedNodes.ToHashSet();
-        foreach (var (node, choice) in _streamNodes)
-            if (!_unsupported.Contains(node)) choice.Selected = on.Contains(node);
-        foreach (var (node, set) in _metadataNodes) set(item.Job, on.Contains(node));
-        item.MarkChanged();
-    }
-
-    private void EditStream(StreamChoice? choice)
-    {
-        bool outer = _loading;
-        _loading = true;
-        _editing = choice;
-        _streamPanel.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
-        if (choice is not null)
-        {
-            _streamTitle.Text = choice.Title;
-            _streamLanguage.Text = choice.Language;
-            _streamDefault.IsChecked = choice.Default;
-            _streamForced.IsChecked = choice.Forced;
-        }
-        _loading = outer;
-    }
-
-    private static string Describe(MediaStream s, string language)
-    {
-        var parts = new List<string>();
-        if (language != "") parts.Add(CultureInfo.GetCultureInfo(language).DisplayName);
-        parts.Add(s.Format switch { "AVC" => "H.264", "HEVC" => "H.265", "SubRip" => "SRT", _ => s.Format });
-        if (s.Type == StreamType.Video)
-        {
-            if (s.Profile != "") parts.Add(s.Level > 0 ? $"{s.Profile}@{s.Level.ToString("0.0", CultureInfo.InvariantCulture)}" : s.Profile);
-            parts.Add($"{s.Width}x{s.Height}");
-        }
-        if (s.Type == StreamType.Audio) parts.Add(s.Channels switch { 1 => "mono", 2 => "stereo", 6 => "5.1", 8 => "7.1", var n => $"{n} kanal" });
-        if (s.Forced) parts.Add("zorunlu");
-        if (s.Title != "") parts.Add($"“{s.Title}”");
-        if (s.ExternalPath is not null) parts.Add($"({Path.GetFileName(s.ExternalPath)})");
-        return string.Join(" ", parts);
-    }
+    private void ShowQuality() => _crfText.Text = $"CRF {_crf.Value:0} · " + _crf.Value switch
+        { <= 17 => "çok yüksek kalite, büyük dosya", <= 21 => "yüksek kalite (önerilen)", <= 24 => "iyi kalite, küçük dosya", _ => "düşük kalite, en küçük dosya" };
 
     /// <summary>Dili bilinmeyen akışlar yanlışlıkla silinmesin diye tutulur.</summary>
     private void ApplyLanguages()
     {
-        var keep = _keepLanguages.Text.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Select(Languages.Normalize).Where(l => l != "").ToHashSet();
-        if (keep.Count == 0) { Show("En az bir geçerli dil yazın, örneğin: tur, eng", InfoBarSeverity.Warning); return; }
-        Change(job =>
+        var keep = _languages.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToHashSet();
+        int untouched = 0;
+        Change(item =>
         {
             foreach (var type in new[] { StreamType.Audio, StreamType.Subtitle })
             {
-                var choices = job.Choices.Where(c => c.Source.Type == type).ToList();
+                var choices = item.Job.Choices.Where(c => c.Source.Type == type).ToList();
                 bool any = choices.Any(c => c.Language == "" || keep.Contains(c.Language));
                 // Hiçbiri eşleşmezse dosya sessiz kalmasın diye sesler olduğu gibi bırakılır.
-                if (type == StreamType.Audio && !any) continue;
+                if (type == StreamType.Audio && !any) { if (choices.Count > 0) untouched++; continue; }
                 foreach (var c in choices) c.Selected = c.Language == "" || keep.Contains(c.Language);
             }
         }, refresh: true);
+        Show(untouched == 0 ? "Dil seçimi uygulandı." : $"Dil seçimi uygulandı. {untouched} dosyada bu dillerde ses olmadığı için sesler korundu.",
+            untouched == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
     }
+
+    private bool _detecting;
 
     private async Task DetectAsync()
     {
-        _detected.Text = "Örnek kareler inceleniyor…";
-        SourceGuess? first = null;
-        var selected = Selected;
-        foreach (var item in selected.Where(i => i.Job.File.Video is not null))
+        var selected = Selected.Where(i => i.Job.File.Video is not null).ToList();
+        if (_detecting || selected.Count == 0) return;
+        _detecting = true;
+        try
         {
-            var guess = await SourceDetector.DetectAsync(item.Job.File);
-            item.Job.Tune = guess.Tune;
-            item.MarkChanged();
-            first ??= guess;
+            _detected.Visibility = Visibility.Visible;
+            _detected.Text = "Örnek kareler inceleniyor…";
+            SourceGuess? first = null;
+            foreach (var item in selected)
+            {
+                var guess = await SourceDetector.DetectAsync(item.Job.File);
+                item.Job.Tune = guess.Tune;
+                item.MarkChanged();
+                first ??= guess;
+            }
+            _detected.Text = $"Tahmin: {first!.Reason}. Gerekirse değiştirebilirsin.";
+            LoadEditor();
         }
-        LoadEditor();
-        _detected.Text = first is null ? "Video yok." : $"Tahmin: {first.Reason}. Gerekirse yukarıdan değiştirin.";
+        catch { _detected.Text = ""; throw; }
+        finally { _detecting = false; }
     }
 
     private static Task<List<MetadataMatch>> MusicBrainz(OnlineMetadata online, Job job)
@@ -302,14 +315,28 @@ public sealed partial class MainWindow
 
     private async Task SearchAsync(Func<OnlineMetadata, Job, Task<List<MetadataMatch>>> search)
     {
-        if (Selected is not [var item, ..]) return;
-        var matches = await search(new OnlineMetadata(_http, _settings), item.Job);
-        if (matches.Count == 0) { Show("Eşleşme bulunamadı.", InfoBarSeverity.Informational); return; }
-        var list = new ListView { MaxHeight = 400 };
-        foreach (var m in matches) list.Items.Add(m.ToString());
+        if (_searching.IsActive || _shown is not { } item) return;
+        List<MetadataMatch> matches;
+        _searching.IsActive = true;
+        try { matches = await search(new OnlineMetadata(_http, _settings), item.Job); }
+        finally { _searching.IsActive = false; }
+        if (matches.Count == 0) { Show("Eşleşme bulunamadı. Başlığı veya sanatçıyı düzeltip yeniden dene.", InfoBarSeverity.Informational); return; }
+
+        var list = new ListView { MaxHeight = 420, MinWidth = 420 };
+        foreach (var m in matches)
+        {
+            var main = Ui.Text(m.Tags.GetValueOrDefault("title", "Adsız"), "BodyStrong");
+            var detail = Ui.Secondary(string.Join(" · ", new[] { "artist", "album", "date" }.Select(k => m.Tags.GetValueOrDefault(k, "")).Where(v => v != "")));
+            var row = Ui.Columns(12, (Ui.Column(0, main, detail), 1), (Ui.Chip($"%{m.Score}", m.Score >= 80 ? Tone.Success : m.Score >= 50 ? Tone.Caution : Tone.Neutral), 0));
+            row.Padding = new Thickness(0, 8, 0, 8);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, m.ToString());
+            list.Items.Add(row);
+        }
         list.SelectedIndex = 0;
-        if (await Dialog(item.Job.File.Name, list, "Alanlara aktar") != ContentDialogResult.Primary || list.SelectedIndex < 0) return;
+        if (await Dialog($"{matches[0].Source} sonuçları", list, "Alanlara aktar") != ContentDialogResult.Primary || list.SelectedIndex < 0) return;
         // Yalnızca alanlar dolar; dosyaya "İşle" ile yazılır.
-        ChangeOne(item, job => { foreach (var (k, v) in matches[list.SelectedIndex].Tags) job.Tags[k] = v; });
+        foreach (var (k, v) in matches[list.SelectedIndex].Tags) item.Job.Tags[k] = v;
+        item.MarkChanged();
+        LoadEditor();
     }
 }

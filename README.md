@@ -15,6 +15,8 @@ dotnet publish NebulaMediaManager -c Release -o publish
 
 Visual Studio 2026 için `get-ffmpeg.ps1` bir kez çalıştırıldıktan sonra `NebulaMediaManager.slnx` açılıp F5'e basılır.
 Görünüm `*.Designer.cs` dosyalarındadır. WinUI 3'ün sürükle-bırak tasarımcısı yoktur; bu dosyalar elle düzenlenir.
+Uygulama F5 ile (veya `dotnet watch --project NebulaMediaManager` ile) açıkken Designer dosyasını değiştirip Hot Reload
+uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 
 ## Projeler
 - `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar
