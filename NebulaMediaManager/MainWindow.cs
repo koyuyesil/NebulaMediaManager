@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         _start.Click += (_, _) => StartProcessing();
         _cancel.Click += (_, _) => _cts?.Cancel();
         _output.Click += (_, _) => Run(ShowOutputAsync);
+        _naming.SelectionChanged += (_, _) => { if (!_fillingNames) DispatcherQueue.TryEnqueue(ChangeNaming); };
         _settingsButton.Click += (_, _) => Run(ShowSettingsAsync);
         _recommendAll.Click += (_, _) => RecommendAll();
         _multiSelect.Click += (_, _) => ShowCheckBoxes(_multiSelect.IsChecked == true);
@@ -352,7 +353,7 @@ public sealed partial class MainWindow : Window
 
     private void SetBusy(bool busy)
     {
-        foreach (var c in new Control[] { _addFiles, _addFolder, _remove, _recommendAll, _output, _settingsButton }) c.IsEnabled = !busy;
+        foreach (var c in new Control[] { _addFiles, _addFolder, _remove, _recommendAll, _output, _naming, _settingsButton }) c.IsEnabled = !busy;
         _overwrite.IsEnabled = !busy && CanOverwrite;
         foreach (var page in new[] { _pageConvert, _pageTags, _pageAdvanced }) page.IsEnabled = !busy;
         _applyRecommended.IsEnabled = !busy;

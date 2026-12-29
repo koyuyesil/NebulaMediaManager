@@ -69,6 +69,21 @@ internal sealed class FileItem
         MarkChanged();
     }
 
+    /// <summary>
+    /// Görüntüye gömülecek altyazıyı seçer. Gömülen altyazı ayrıca taşınmaz, yoksa ekranda iki kez görünür;
+    /// vazgeçilince eski seçimine döner.
+    /// </summary>
+    public void Burn(MediaStream? subtitle)
+    {
+        if (ChoiceOf(Job.BurnSubtitle) is { } old) old.Selected = _carriedBeforeBurn;
+        Job.BurnSubtitle = subtitle;
+        if (ChoiceOf(subtitle) is { } burned) (_carriedBeforeBurn, burned.Selected) = (burned.Selected, false);
+        MarkChanged();
+    }
+
+    private bool _carriedBeforeBurn;
+    private StreamChoice? ChoiceOf(MediaStream? s) => s is null ? null : Job.Choices.FirstOrDefault(c => ReferenceEquals(c.Source, s));
+
     public void MarkChanged()
     {
         (Done, Failed, Edited, Status, Progress) = (false, false, true, "", null);

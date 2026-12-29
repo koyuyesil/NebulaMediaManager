@@ -185,4 +185,15 @@ public class RuleTests
         foreach (var c in job.Choices) c.Selected = false;
         Assert.Equal("Taşınacak akış seçilmedi", JobSummary.Of(job).ToString());
     }
+
+    [Fact] public void Burned_subtitle_is_not_reported_as_dropped()
+    {
+        var srt = new MediaStream { Type = StreamType.Subtitle, Format = "SubRip", Index = 2 };
+        var job = new Job(new MediaFile { Path = "a.mkv", ContainerFormat = "Matroska", Streams = [Avc(), Aac, srt] }) { BurnSubtitle = srt };
+        job.Choices[2].Selected = false;
+        Assert.Equal(new JobSummary(1, 0, 1, 0, true, true), JobSummary.Of(job));
+        Assert.Contains("görüntüye gömülür", JobSummary.Of(job).ToString());
+        job.Target = Container.M4a;
+        Assert.False(JobSummary.Of(job).Burns);
+    }
 }

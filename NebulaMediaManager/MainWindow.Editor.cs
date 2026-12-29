@@ -69,11 +69,7 @@ public sealed partial class MainWindow
         _burn.SelectionChanged += (_, _) =>
         {
             if (_loading || _shown is not { } item) return;
-            var subtitle = (_burn.SelectedItem as ComboBoxItem)?.Tag as MediaStream;
-            item.Job.BurnSubtitle = subtitle;
-            // Görüntüye gömülen altyazı ayrıca taşınırsa ekranda iki kez görünür.
-            foreach (var c in item.Job.Choices.Where(c => ReferenceEquals(c.Source, subtitle))) c.Selected = false;
-            item.MarkChanged();
+            item.Burn((_burn.SelectedItem as ComboBoxItem)?.Tag as MediaStream);
             Refresh();
         };
         OnCheck(_clean, v => Change(i => i.Job.CleanTags = v));
@@ -288,14 +284,24 @@ public sealed partial class MainWindow
         if (!_detecting) _detected.Text = "";
         _detected.Visibility = _detected.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         _burn.IsEnabled = !many;
-        _burn.Items.Clear();
-        _burn.Items.Add(new ComboBoxItem { Content = "Yok" });
-        _burn.SelectedIndex = 0;
-        foreach (var s in job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle))
+        List<(string, object?)> subtitles = [("Yok", null), .. job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle)
+            .Select(s => ($"{Describe.Language(s.Language)} · {Describe.Stream(s)}", (object?)s))];
+        FillChoices(_burn, subtitles, subtitles.FindIndex(s => ReferenceEquals(s.Item2, job.BurnSubtitle)));
+    }
+
+    /// <summary>
+    /// Öğeleri yalnızca gerçekten değiştiyse yeniler. Seçim yapılınca liste kapanırken öğeleri silinirse
+    /// WinUI uygulamayı çökertir; olayı ertelemek bunu önlemeye yetmez.
+    /// </summary>
+    private static void FillChoices(ComboBox box, List<(string Text, object? Tag)> choices, int selected)
+    {
+        var current = box.Items.Cast<ComboBoxItem>().Select(i => ((string)i.Content, (object?)i.Tag));
+        if (!current.SequenceEqual(choices))
         {
-            _burn.Items.Add(new ComboBoxItem { Content = $"{Describe.Language(s.Language)} · {Describe.Stream(s)}", Tag = s });
-            if (ReferenceEquals(job.BurnSubtitle, s)) _burn.SelectedIndex = _burn.Items.Count - 1;
+            box.Items.Clear();
+            foreach (var (text, tag) in choices) box.Items.Add(new ComboBoxItem { Content = text, Tag = tag });
         }
+        if (box.SelectedIndex != selected) box.SelectedIndex = selected;
     }
 
     private void ShowQuality() => _crfText.Text = Describe.Quality((int)_crf.Value);
@@ -313,7 +319,7 @@ public sealed partial class MainWindow
                 bool any = choices.Any(c => c.Language == "" || keep.Contains(c.Language));
                 // Hiçbiri eşleşmezse dosya sessiz kalmasın diye sesler olduğu gibi bırakılır.
                 if (type == StreamType.Audio && !any) { if (choices.Count > 0) untouched++; continue; }
-                foreach (var c in choices) c.Selected = c.Language == "" || keep.Contains(c.Language);
+                foreach (var c in choices.Where(c => !ReferenceEquals(c.Source, item.Job.BurnSubtitle))) c.Selected = c.Language == "" || keep.Contains(c.Language);
             }
         }, refresh: true);
         Show(untouched == 0 ? "Dil seçimi uygulandı." : $"Dil seçimi uygulandı. {untouched} dosyada bu dillerde ses olmadığı için sesler korundu.",

@@ -22,7 +22,8 @@ public sealed partial class MainWindow
         UpdateTray("Hazır", null);
         double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        AppWindow.Resize(new((int)Math.Min(1280 * scale, work.Width * 0.95), (int)Math.Min(860 * scale, work.Height * 0.95)));
+        int width = (int)Math.Min(1280 * scale, work.Width * 0.95), height = (int)Math.Min(860 * scale, work.Height * 0.95);
+        AppWindow.MoveAndResize(new(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         if (AppWindow.Presenter is OverlappedPresenter window)
             (window.PreferredMinimumWidth, window.PreferredMinimumHeight) = ((int)(640 * scale), (int)(560 * scale));
         AppWindow.Closing += (_, e) =>

@@ -40,15 +40,18 @@ public static class Profiles
 }
 
 /// <summary>İşlem başlamadan önce ne olacağının özeti.</summary>
-public sealed record JobSummary(int Copied, int Converted, int Encoded, int Dropped, bool EncodesVideo)
+public sealed record JobSummary(int Copied, int Converted, int Encoded, int Dropped, bool EncodesVideo, bool Burns = false)
 {
     public static JobSummary Of(Job job)
     {
         var plans = FfmpegCommandBuilder.Select(job, CompatibilityChecker.Check(job.File));
         int Count(StreamAction a) => plans.Count(p => p.Plan.Action == a);
+        bool encodesVideo = plans.Any(p => p.Plan.Action == StreamAction.Encode && p.Choice.Source.Type == StreamType.Video);
+        bool burns = encodesVideo && job.BurnSubtitle is not null;
+        // Gömülen altyazı ayrı parça olarak taşınmaz ama kaybolmuş da sayılmaz.
+        int burned = burns && !plans.Any(p => ReferenceEquals(p.Choice.Source, job.BurnSubtitle)) ? 1 : 0;
         return new(Count(StreamAction.Copy), Count(StreamAction.Convert), Count(StreamAction.Encode),
-            job.Choices.Count - plans.Count,
-            plans.Any(p => p.Plan.Action == StreamAction.Encode && p.Choice.Source.Type == StreamType.Video));
+            job.Choices.Count - plans.Count - burned, encodesVideo, burns);
     }
 
     public override string ToString()
@@ -58,6 +61,7 @@ public sealed record JobSummary(int Copied, int Converted, int Encoded, int Drop
         if (Copied > 0) parts.Add($"{Copied} akış aynen kopyalanır");
         if (Converted > 0) parts.Add($"{Converted} altyazı dönüştürülür");
         if (Encoded > 0) parts.Add($"{Encoded} akış yeniden kodlanır");
+        if (Burns) parts.Add("1 altyazı görüntüye gömülür");
         if (Dropped > 0) parts.Add($"{Dropped} akış çıkarılır");
         return string.Join(" · ", parts);
     }

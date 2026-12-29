@@ -72,6 +72,8 @@ partial class MainWindow
     private InfoBar _message = null!;
     private Button _output = null!, _start = null!, _cancel = null!;
     private TextBlock _outputText = null!, _queueText = null!;
+    private ComboBox _naming = null!;
+    private Grid _actions = null!, _runPart = null!;
     private ToggleSwitch _overwrite = null!;
     private ProgressBar _progress = null!;
 
@@ -326,12 +328,12 @@ partial class MainWindow
 
     private void InitializeActionBar()
     {
-        _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
-        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40 }, "Çıktı ayarları");
-        _overwrite = new ToggleSwitch { OnContent = "Üzerine yaz", OffContent = "Yeni dosya oluştur" };
+        _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 130 };
+        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40, VerticalAlignment = VerticalAlignment.Bottom }, "Çıktı ayarları");
+        _naming = new ComboBox { Header = "Dosya adı", Width = 200 }; // seçenekler MainWindow.Output.cs içinde
+        _overwrite = new ToggleSwitch { OnContent = "Üzerine yaz", OffContent = "Yeni dosya oluştur", VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(_overwrite, "Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir. Başka klasör veya ad düzeni seçiliyken kullanılamaz.");
         _queueText = Ui.Secondary();
-        _queueText.TextAlignment = TextAlignment.Right;
         _queueText.VerticalAlignment = VerticalAlignment.Center;
         _start = new Button
         {
@@ -342,12 +344,22 @@ partial class MainWindow
         _cancel = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE711"), new TextBlock { Text = "İptal" }), MinWidth = 140, MinHeight = 44 }, "İptal (Esc)");
         _progress = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
 
+        _runPart = Ui.Columns(16, (_queueText, 1), (_start, 0), (_cancel, 0));
+        _runPart.VerticalAlignment = VerticalAlignment.Bottom;
+        _actions = new Grid
+        {
+            ColumnSpacing = 16, RowSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) } },
+            RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = GridLength.Auto } },
+            Children = { Ui.Row(_output, _naming, _overwrite), _runPart },
+        };
+
         _actionBar = new Border
         {
             Style = Ui.Themed("Border", "Background=@LayerFillColorDefaultBrush", "BorderBrush=@CardStrokeColorDefaultBrush", "BorderThickness=0,1,0,0"),
             Margin = new Thickness(0, 8, 0, 0),
             Padding = new Thickness(16, 8, 16, 12),
-            Child = Ui.Column(8, _progress, Ui.Columns(16, (_output, 0), (_overwrite, 0), (_queueText, 1), (_start, 0), (_cancel, 0))),
+            Child = Ui.Column(8, _progress, _actions),
         };
     }
 
@@ -368,6 +380,10 @@ partial class MainWindow
         }
         Grid.SetColumn(_editor, wide ? 1 : 0);
         Grid.SetRow(_editor, wide ? 0 : 1);
+        // Alt çubuk da geniş pencerede tek satırdır.
+        Grid.SetRow(_runPart, wide ? 0 : 1);
+        Grid.SetColumn(_runPart, wide ? 1 : 0);
+        Grid.SetColumnSpan(_runPart, wide ? 1 : 2);
     }
 
     private static ScrollViewer Page(StackPanel content)

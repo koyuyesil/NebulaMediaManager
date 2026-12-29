@@ -58,7 +58,9 @@ internal sealed partial class StreamTree : StackPanel
                 opusTaken = true;
             }
             if (!choice.Selected && supported) (label, tone, note) = ("Çıkarılır", Tone.Neutral, "");
-            rows.Add(StreamRow(choice, supported, label, tone, note, item.TagsOnly));
+            bool burned = supported && !item.TagsOnly && ReferenceEquals(choice.Source, item.Job.BurnSubtitle);
+            if (burned) (label, tone, note) = ("Gömülür", Tone.Info, "görüntüye işlenir; Gelişmiş sekmesinden değiştirilir");
+            rows.Add(StreamRow(choice, supported, label, tone, note, item.TagsOnly || burned, burned));
         }
         if (rows.Count > 0) AddGroup(title, glyph, rows);
     }
@@ -80,7 +82,7 @@ internal sealed partial class StreamTree : StackPanel
         Children.Add(Ui.Card(panel, 8));
     }
 
-    private (CheckBox, UIElement) StreamRow(StreamChoice choice, bool supported, string label, Tone tone, string note, bool locked)
+    private (CheckBox, UIElement) StreamRow(StreamChoice choice, bool supported, string label, Tone tone, string note, bool locked, bool burned)
     {
         var s = choice.Source;
         var title = s.Type == StreamType.Video ? Describe.Stream(s) : $"{Describe.Language(choice.Language)} · {Describe.Stream(s)}";
@@ -90,7 +92,7 @@ internal sealed partial class StreamTree : StackPanel
         if (choice.Forced) details.Add("zorunlu");
         if (note is not ("" or "kopyalanır")) details.Add(note);
 
-        var box = Check(title, choice.Selected && supported, supported && !locked, v => choice.Selected = v);
+        var box = Check(title, (choice.Selected || burned) && supported, supported && !locked, v => choice.Selected = v);
         var edit = Ui.Labeled(new Button { Content = Ui.Icon("\uE70F", 14), MinWidth = 40, MinHeight = 40, Visibility = locked ? Visibility.Collapsed : Visibility.Visible },
             $"Düzenle: {title}");
         edit.Style = Ui.Themed("Button", "Background=Transparent", "BorderThickness=0", "CornerRadius=4");

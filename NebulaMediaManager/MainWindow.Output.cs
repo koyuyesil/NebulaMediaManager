@@ -46,6 +46,42 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(_output, $"Çıktı ayarları\nKlasör: {OutputFolder ?? "kaynakla aynı"}\nDosya adı: {_settings.NameTemplate}");
         if (!CanOverwrite) _overwrite.IsOn = false;
         _overwrite.IsEnabled = CanOverwrite && _cts is null;
+        FillNaming();
+    }
+
+    private bool _fillingNames;
+    private string? _ownTemplate;
+
+    /// <summary>Alt çubuktaki liste: hazır düzenler, varsa kullanıcının kendi düzeni ve düzen yazma seçeneği.</summary>
+    private void FillNaming()
+    {
+        _fillingNames = true;
+        List<(string, object?)> choices = [.. NamePresets.Select(p => (p.Text, (object?)p.Template))];
+        // Kullanıcının düzeni, başka bir düzene geçilse de bu oturumda listede kalır.
+        if (!NamePresets.Any(p => p.Template == _settings.NameTemplate)) _ownTemplate = _settings.NameTemplate;
+        if (_ownTemplate is not null) choices.Add((_ownTemplate, _ownTemplate));
+        choices.Add(("Kendi düzenini yaz…", null));
+        FillChoices(_naming, choices, choices.FindIndex(c => _settings.NameTemplate.Equals(c.Item2)));
+        ToolTipService.SetToolTip(_naming, $"Çıktı dosyasının adı: {_settings.NameTemplate}");
+        _fillingNames = false;
+    }
+
+    private void ChangeNaming()
+    {
+        if (_cts is not null || _naming.SelectedItem is not ComboBoxItem item) return;
+        if (item.Tag is not string template)
+        {
+            FillNaming(); // vazgeçilirse eski seçim görünsün
+            Run(ShowOutputAsync);
+            return;
+        }
+        if (template == _settings.NameTemplate) return;
+        _settings.NameTemplate = template;
+        _settings.Save();
+        ShowOutput();
+        UpdateQueueText();
+        if (template != OutputName.Default && !_settings.RenameTagged && _items.Any(i => i.TagsOnly))
+            Show("Dönüştürülmeyen ses dosyalarının adı değişmez. Onlar da değişsin istersen Çıktı ayarları'nda (klasör düğmesi) açabilirsin.", InfoBarSeverity.Informational);
     }
 
     private async Task ShowOutputAsync()
