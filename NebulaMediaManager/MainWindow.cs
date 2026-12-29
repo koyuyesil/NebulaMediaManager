@@ -14,15 +14,11 @@ namespace NebulaMediaManager;
 /// <summary>Dosya listesi, komutlar ve kuyruk. Görünüm MainWindow.Designer.cs, sağdaki düzenleyici MainWindow.Editor.cs içindedir.</summary>
 public sealed partial class MainWindow : Window
 {
-    private static readonly string[] Extensions =
-        [".mkv", ".mp4", ".m4v", ".mov", ".webm", ".avi", ".ts", ".m2ts", ".wmv", ".mpg", ".opus", ".mp3", ".m4a", ".ogg", ".flac", ".mka"];
-
     private readonly Settings _settings = Settings.Load();
     private readonly HttpClient _http;
     private readonly List<FileItem> _items = [];
     private CancellationTokenSource? _cts;
     private Task? _running;
-    private string? _outputFolder;
 
     private List<FileItem> Selected => _files.SelectedItems.Cast<FileCard>().Select(c => c.Item).ToList();
 
@@ -48,7 +44,7 @@ public sealed partial class MainWindow : Window
         ConnectEditor();
         ConnectThemeMenu();
         ApplyTheme();
-        ShowOutputFolder();
+        ShowOutput();
         FillList(selected);
         SetBusy(_cts is not null);
     }
@@ -62,13 +58,19 @@ public sealed partial class MainWindow : Window
         _remove.Click += (_, _) => RemoveSelected();
         _start.Click += (_, _) => StartProcessing();
         _cancel.Click += (_, _) => _cts?.Cancel();
-        _output.Click += (_, _) => Run(PickOutputAsync);
+        _output.Click += (_, _) => Run(ShowOutputAsync);
         _settingsButton.Click += (_, _) => Run(ShowSettingsAsync);
         _recommendAll.Click += (_, _) => RecommendAll();
-        _multiSelect.Click += (_, _) => _files.SelectionMode =
-            _multiSelect.IsChecked == true ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
+        _multiSelect.Click += (_, _) => ShowCheckBoxes(_multiSelect.IsChecked == true);
+        _selectAll.Click += (_, _) =>
+        {
+            bool all = _files.SelectedItems.Count == _files.Items.Count;
+            // Kutucuklar görünür olmazsa dokunmatikte tek tek çıkarmak mümkün olmaz.
+            ShowCheckBoxes(!all);
+            if (all) _files.SelectedIndex = 0; else _files.SelectAll();
+        };
         _filter.SelectionChanged += (_, _) => FillList(Selected);
-        _files.SelectionChanged += (_, _) => LoadEditor();
+        _files.SelectionChanged += (_, _) => { UpdateSelectAll(); LoadEditor(); };
 
         Shortcut(VirtualKey.O, VirtualKeyModifiers.Control, () => Run(PickFilesAsync));
         Shortcut(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => Run(PickFolderAsync));
@@ -90,6 +92,12 @@ public sealed partial class MainWindow : Window
             var items = await e.DataView.GetStorageItemsAsync();
             await AddAsync(items.SelectMany(i => i is StorageFolder f ? MediaIn(f.Path) : new[] { i.Path }));
         });
+    }
+
+    private void ShowCheckBoxes(bool on)
+    {
+        _multiSelect.IsChecked = on;
+        _files.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Extended;
     }
 
     private void Shortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
@@ -128,7 +136,7 @@ public sealed partial class MainWindow : Window
     {
         if (_cts is not null) return;
         var picker = new FileOpenPicker(AppWindow.Id);
-        foreach (var e in Extensions) picker.FileTypeFilter.Add(e);
+        foreach (var e in Formats.Extensions) picker.FileTypeFilter.Add(e);
         await AddAsync((await picker.PickMultipleFilesAsync()).Select(f => f.Path));
     }
 
@@ -138,20 +146,8 @@ public sealed partial class MainWindow : Window
         if (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync() is { } folder) await AddAsync(MediaIn(folder.Path));
     }
 
-    private async Task PickOutputAsync()
-    {
-        _outputFolder = (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync())?.Path;
-        ShowOutputFolder();
-    }
-
-    private void ShowOutputFolder()
-    {
-        _outputText.Text = _outputFolder is null ? "Kaynakla aynı klasör" : Path.GetFileName(_outputFolder.TrimEnd('\\'));
-        ToolTipService.SetToolTip(_output, _outputFolder ?? "Çıktı, kaynak dosyanın yanına yazılır");
-    }
-
     private static IEnumerable<string> MediaIn(string folder) => Directory.EnumerateFiles(folder, "*", new EnumerationOptions
-        { RecurseSubdirectories = true, IgnoreInaccessible = true }).Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())).Order();
+        { RecurseSubdirectories = true, IgnoreInaccessible = true }).Where(f => Formats.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())).Order();
 
     private async Task AddAsync(IEnumerable<string> paths)
     {
@@ -208,8 +204,17 @@ public sealed partial class MainWindow : Window
         bool any = _items.Count > 0;
         _empty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         _work.Visibility = _actionBar.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSelectAll();
         UpdateQueueText();
         LoadEditor();
+    }
+
+    private void UpdateSelectAll()
+    {
+        int count = _files.Items.Count;
+        _selectAll.IsEnabled = count > 1;
+        _selectAllText.Text = count > 1 && _files.SelectedItems.Count == count ? "Seçimi kaldır" : "Tümünü seç";
+        Ui.Labeled(_selectAll, _selectAllText.Text + (_selectAllText.Text == "Tümünü seç" ? " (Ctrl+A)" : ""));
     }
 
     private FileCard Card(FileItem item)
@@ -240,7 +245,7 @@ public sealed partial class MainWindow : Window
         Show("Önerilen ayarlar uygulandı. Kontrol edip İşle'ye basabilirsin.", InfoBarSeverity.Informational);
     }
 
-    private List<FileItem> Queue => _items.Where(i => !i.Done && !i.NothingToDo).ToList();
+    private List<FileItem> Queue => _items.Where(i => !i.Done && (!i.NothingToDo || WantsRename(i))).ToList();
 
     private void UpdateQueueText()
     {
@@ -288,8 +293,9 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Report(0);
-                    lastResult = item.TagsOnly ? await WriteTagsAsync(item)
-                        : await JobRunner.RunAsync(item.Job, _outputFolder, overwrite, new Progress<double>(Report), cts.Token);
+                    item.Job.WriteId3v1 = _settings.WriteId3v1;
+                    lastResult = item.TagsOnly ? await WriteTagsAsync(item, position + 1, queue.Count, cts.Token)
+                        : await JobRunner.RunAsync(item.Job, OutputFolder, overwrite, new Progress<double>(Report), cts.Token, NameFormat, position + 1, queue.Count);
                     active = false;
                     item.Finish("→ " + Path.GetFileName(lastResult), true, result: lastResult);
                     ok++;
@@ -320,10 +326,12 @@ public sealed partial class MainWindow : Window
         UpdateTray($"{text} %{fraction * 100:0}", fraction);
     }
 
-    private async Task<string> WriteTagsAsync(FileItem item)
+    private async Task<string> WriteTagsAsync(FileItem item, int number, int total, CancellationToken ct)
     {
         var job = item.Job;
         var path = job.File.Path;
+        // Yalnızca adı değişecek dosyanın etiketlerine dokunulmaz.
+        if (!item.Edited) return await RenameAsync();
         if (!AudioTagger.Supports(path)) throw new NotSupportedException("Bu ses biçiminde etiket yazılamıyor; bir hedef taşıyıcı seçin.");
         bool id3v1 = _settings.WriteId3v1;
         await Task.Run(() =>
@@ -331,12 +339,21 @@ public sealed partial class MainWindow : Window
             if (job.KeepTags) AudioTagger.Write(path, job.Tags, id3v1, job.CleanTags, job.KeepCover);
             else AudioTagger.Clear(path);
         });
-        return path;
+        return await RenameAsync();
+
+        async Task<string> RenameAsync()
+        {
+            if (!_settings.RenameTagged || _settings.NameTemplate == OutputName.Default) return path;
+            var renamed = await JobRunner.RenameAsync(job, NameFormat, number, total, ct);
+            job.MovedTo(renamed);
+            return renamed;
+        }
     }
 
     private void SetBusy(bool busy)
     {
-        foreach (var c in new Control[] { _addFiles, _addFolder, _remove, _recommendAll, _output, _overwrite, _settingsButton }) c.IsEnabled = !busy;
+        foreach (var c in new Control[] { _addFiles, _addFolder, _remove, _recommendAll, _output, _settingsButton }) c.IsEnabled = !busy;
+        _overwrite.IsEnabled = !busy && CanOverwrite;
         foreach (var page in new[] { _pageConvert, _pageTags, _pageAdvanced }) page.IsEnabled = !busy;
         _applyRecommended.IsEnabled = !busy;
         _start.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
@@ -363,9 +380,16 @@ public sealed partial class MainWindow : Window
         _settings.Save();
     }
 
-    private async Task<ContentDialogResult> Dialog(string title, object content, string primary) => await new ContentDialog
+    private async Task<ContentDialogResult> Dialog(string title, object content, string primary, Action<ContentDialog>? setup = null)
     {
-        Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "Vazgeç",
-        DefaultButton = ContentDialogButton.Primary, XamlRoot = _root.XamlRoot, RequestedTheme = _root.RequestedTheme,
-    }.ShowAsync();
+        // Uzun içerik küçük pencerede de kaydırılabilsin; liste kendi kaydırmasını yapar.
+        if (content is StackPanel panel) content = new ScrollViewer { Content = panel, Padding = new Thickness(0, 0, 16, 0) };
+        var dialog = new ContentDialog
+        {
+            Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "Vazgeç",
+            DefaultButton = ContentDialogButton.Primary, XamlRoot = _root.XamlRoot, RequestedTheme = _root.RequestedTheme,
+        };
+        setup?.Invoke(dialog);
+        return await dialog.ShowAsync();
+    }
 }

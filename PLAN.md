@@ -35,6 +35,8 @@ Video, Sesler, Altyazılar (dosya içindeki ve yanındaki), Metaveri. İşaretli
 | MP4 | H.264, HEVC, AV1 | AAC, AC3, MP3, Opus | `mov_text`; PGS/VobSub taşınmaz |
 | WebM | VP8, VP9, AV1 | Opus, Vorbis | WebVTT; PGS/VobSub taşınmaz |
 | Opus | Yok | Tek parça | Yok |
+| M4A | Yok | Tek parça AAC veya ALAC (varsayılan ses çıktısı) | Yok |
+| MP3 | Yok | Tek parça, en çok stereo | Yok |
 
 Altyazıyı görüntüye gömme ayrı seçenektir (libass).
 
@@ -53,6 +55,12 @@ veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 - **Seçmek değiştirmek değildir:** Dosyayı yalnızca seçmek onu asla değiştirmez.
 - Durumlar renkle birlikte yazıyla da belirtilir. Düğmeler dokunmaya uygundur (en az 40 px); dar pencerede liste üste geçer.
 - Kısayollar: Ctrl+O, Ctrl+Shift+O, Ctrl+Enter, Esc, Delete, Ctrl+virgül.
+
+## Özel biçim ve çıktı adı
+- **Özel biçim:** Dosya türü, video ve ses kodlayıcısı, en büyük çözünürlük, kalite ve bit hızı adlandırılıp saklanır. Zaten uyan akış kopyalanır.
+- **Dosya adı:** `{sanatçı} - {başlık}` gibi düzenler etiketlerden doldurulur; mp3tag yazımı (`%artist%`) da geçerlidir.
+- **Etiket yoksa** yedek düzen kullanılır: mevcut ad, `{sıra}`, `{crc}`, `{çözünürlük}`, `{video}`, `{ses}`. Başlık istenip bulunamazsa da yedeğe geçilir.
+- Var olan bir dosyanın üzerine asla yazılmaz; ad doluysa sonuna numara eklenir.
 
 ## Tema ve tepsi
 - Tema: Sistem, Açık, Koyu. Ana pencere, iletişim kutuları ve tepsi paneli aynı temayı kullanır.

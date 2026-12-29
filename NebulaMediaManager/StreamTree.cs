@@ -52,9 +52,9 @@ internal sealed partial class StreamTree : StackPanel
                 _ => ("Taşınamaz", Tone.Critical),
             };
             var note = item.TagsOnly ? "" : plan.Note;
-            if (!item.TagsOnly && item.Job.Target == Container.Opus && type == StreamType.Audio && choice.Selected)
+            if (!item.TagsOnly && item.Job.Target.IsAudio() && type == StreamType.Audio && choice.Selected)
             {
-                if (opusTaken) (label, tone, note) = ("Atlanır", Tone.Neutral, "Opus dosyası tek ses taşır");
+                if (opusTaken) (label, tone, note) = ("Atlanır", Tone.Neutral, "Ses dosyası tek ses taşır");
                 opusTaken = true;
             }
             if (!choice.Selected && supported) (label, tone, note) = ("Çıkarılır", Tone.Neutral, "");

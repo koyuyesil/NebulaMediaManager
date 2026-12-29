@@ -23,6 +23,8 @@ internal sealed class FileItem
     public event Action? Changed;
 
     public Profile? Profile => TagsOnly ? Core.Profile.TagsOnly : Profiles.Current(Job);
+    /// <summary>Seçilen amacın veya özel biçimin adı.</summary>
+    public string GoalText => Job.CustomName ?? (Profile is { } p ? Describe.Profile(p).Title : "");
     public Profile? Recommended => Profiles.Recommend(Job.File, Compatibility);
     /// <summary>Kullanıcı bir şey değiştirmediyse yapılacak iş yok.</summary>
     public bool NothingToDo => !Edited && (TagsOnly || Compatibility.Status == CompatibilityStatus.Approved);
@@ -57,6 +59,13 @@ internal sealed class FileItem
     {
         TagsOnly = profile == Core.Profile.TagsOnly;
         Profiles.Apply(Job, profile);
+        MarkChanged();
+    }
+
+    public void Apply(CustomFormat format)
+    {
+        TagsOnly = false;
+        format.Apply(Job);
         MarkChanged();
     }
 

@@ -12,6 +12,7 @@ namespace NebulaMediaManager;
 internal sealed partial class FileCard : Grid
 {
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
+    private readonly TextBlock _name = Ui.Text("", "BodyStrong");
     private readonly TextBlock _status = Ui.Secondary();
     private readonly StackPanel _badges = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly ProgressBar _progress = new() { Maximum = 1, Margin = new Thickness(0, 4, 0, 0) };
@@ -34,14 +35,12 @@ internal sealed partial class FileCard : Grid
             VerticalAlignment = VerticalAlignment.Top, Child = picture,
         });
 
-        var name = Ui.Text(item.Job.File.Name, "BodyStrong");
-        name.TextWrapping = TextWrapping.NoWrap;
-        name.TextTrimming = TextTrimming.CharacterEllipsis;
-        ToolTipService.SetToolTip(name, item.Job.File.Path);
+        _name.TextWrapping = TextWrapping.NoWrap;
+        _name.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.TextWrapping = TextWrapping.NoWrap;
         _status.VerticalAlignment = VerticalAlignment.Center;
-        var text = Ui.Column(4, name, Ui.Secondary(Describe.File(item.Job.File)), _badges, _progress);
+        var text = Ui.Column(4, _name, Ui.Secondary(Describe.File(item.Job.File)), _badges, _progress);
         SetColumn(text, 1);
         Children.Add(text);
         Refresh();
@@ -51,10 +50,12 @@ internal sealed partial class FileCard : Grid
 
     public void Refresh()
     {
+        _name.Text = Item.Job.File.Name; // yeniden adlandırılmış olabilir
+        ToolTipService.SetToolTip(_name, Item.Job.File.Path);
         _badges.Children.Clear();
         _badges.Children.Add(Item.Done ? Ui.Chip("Tamamlandı", Tone.Success) : Item.Failed ? Ui.Chip("Hata", Tone.Critical)
             : Item.Progress is not null ? Ui.Chip("İşleniyor", Tone.Info) : Ui.Chip(Item.StatusText, Ui.ToneOf(Item.Compatibility.Status)));
-        _status.Text = Item.Status != "" ? Item.Status : Item.Profile is { } p && !Item.NothingToDo ? "→ " + Describe.Profile(p).Title : "";
+        _status.Text = Item.Status != "" ? Item.Status : Item.GoalText != "" && !Item.NothingToDo ? "→ " + Item.GoalText : "";
         ToolTipService.SetToolTip(_status, _status.Text == "" ? null : _status.Text);
         _badges.Children.Add(_status);
         _progress.Visibility = Item.Progress is null ? Visibility.Collapsed : Visibility.Visible;

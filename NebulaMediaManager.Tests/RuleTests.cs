@@ -106,6 +106,64 @@ public class RuleTests
         Assert.Null(Profiles.Current(job));
     }
 
+    [Fact] public void Custom_format_copies_what_already_fits_and_leaves_nothing_behind()
+    {
+        var file = FileWith(Avc(), Aac with { Channels = 6, BitRate = 384_000 });
+        var job = new Job(file);
+        List<string> Codecs() => FfmpegCommandBuilder.Select(job, CompatibilityChecker.Check(file)).Select(p => p.Plan.Codec).ToList();
+        new CustomFormat { Name = "a", Video = VideoCodec.H264, Audio = AudioCodec.Aac }.Apply(job);
+        Assert.Equal(["copy", "copy"], Codecs());
+        new CustomFormat { Name = "b", Video = VideoCodec.H265, MaxHeight = 720, Crf = 26, AudioKbps = 128 }.Apply(job);
+        Assert.Equal(["libx265", "aac"], Codecs());
+        Assert.Equal((1280, 720), FfmpegCommandBuilder.OutputSize(Avc(), job, "libx265"));
+        Assert.Null(Profiles.Current(job));
+        new CustomFormat { Name = "c", Stereo = true }.Apply(job);
+        Assert.Equal(["copy", "aac"], Codecs());
+        new CustomFormat { Name = "d", MaxHeight = 2160, AudioKbps = 512 }.Apply(job); // büyütmez, boşuna kodlamaz
+        Assert.Equal(["copy", "copy"], Codecs());
+        // WebM'in kabul etmediği seçim yok sayılır.
+        new CustomFormat { Name = "e", Target = Container.WebM, Video = VideoCodec.H265, Audio = AudioCodec.Mp3, Crf = 27 }.Apply(job);
+        Assert.Equal(["libvpx-vp9", "libopus"], Codecs());
+        Profiles.Apply(job, Profile.QuickFix);
+        Assert.Equal((Job.DefaultCrf, VideoCodec.Auto, 0, (string?)null), (job.Crf, job.Video, job.MaxHeight, job.CustomName));
+    }
+
+    [Fact] public void Four_k_h264_is_limited_to_level_41()
+    {
+        var job = new Job(FileWith(Avc(3840, 2160)));
+        Assert.Equal((1920, 1080), FfmpegCommandBuilder.OutputSize(Avc(3840, 2160), job, "libx264"));
+        Assert.Equal((3840, 2160), FfmpegCommandBuilder.OutputSize(Avc(3840, 2160), job, "libx265"));
+        Assert.Equal((1920, 1080), FfmpegCommandBuilder.OutputSize(Avc(), job, "libx264"));
+    }
+
+    [Theory]
+    [InlineData("{ad}", "a")] [InlineData("{sanatçı} - {başlık}", "AC_DC - Şarkı- Bir")]
+    [InlineData(@"{sanatçı}\{albüm}\{no} - {başlık}", @"AC_DC\03 - Şarkı- Bir")]
+    [InlineData("{başlık} ({yıl})", "Şarkı- Bir (1999)")] [InlineData("{tür} - {başlık} ({albüm})", "Şarkı- Bir")]
+    [InlineData("{ad} - {tür} - {no}", "a - 03")] [InlineData("{ad} [{çözünürlük} {video} {ses}]", "a [1080p H.264 AAC]")]
+    [InlineData(@"..\..\{ad}", "a")] [InlineData("{tür}", "a")] [InlineData("{fps} {bit} {kanal}", "23.976fps 8bit 2.0")] [InlineData("con", "_con")] [InlineData("{AD}.{format}", "a.MP4")]
+    public void Output_names(string template, string expected)
+    {
+        var job = new Job(FileWith(Avc()));
+        foreach (var (k, v) in new[] { ("title", "Şarkı: Bir"), ("artist", "AC/DC"), ("track", "3/12"), ("date", "1999-05-01") }) job.Tags[k] = v;
+        Assert.Null(OutputName.Validate(template));
+        Assert.Equal(expected, OutputName.Build(job, new(template)));
+    }
+
+    [Fact] public void Files_without_tags_use_the_fallback()
+    {
+        var job = new Job(FileWith(Avc()));
+        string Name(string template) => OutputName.Build(job, new(template, "{ad} - {sıra} [{çözünürlük} {bit} {kanal}]"), 3, 12);
+        Assert.Equal("a - 03 [1080p 8bit 2.0]", Name("{sanatçı} - {başlık}"));
+        job.Tags["artist"] = "S"; Assert.Equal("a - 03 [1080p 8bit 2.0]", Name("{sanatçı} - {başlık}")); // başlık şart
+        Assert.Equal("S", Name("{sanatçı} - {albüm}"));
+        job.Tags["title"] = "B"; Assert.Equal("S - B", Name("%artist% - %TITLE%"));
+        Assert.Equal("%50 a", Name("%50 {ad}"));
+    }
+
+    [Theory] [InlineData("")] [InlineData("{olmayan}")] [InlineData("{ad")] [InlineData("a:b")] [InlineData(@"{crc}\{ad}")]
+    public void Invalid_output_names(string template) => Assert.NotNull(OutputName.Validate(template));
+
     [Fact] public void Recommends_the_least_work()
     {
         static Profile? For(MediaFile f) => Profiles.Recommend(f, CompatibilityChecker.Check(f));

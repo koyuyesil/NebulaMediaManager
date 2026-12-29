@@ -26,7 +26,7 @@ public static class FfmpegCommandBuilder
             inputs[path] = inputs.Count + 1;
             args.AddRange(["-i", Local(path)]);
         }
-        bool coverAsStream = coverPath is not null && job.Target == Container.Mp4;
+        bool coverAsStream = coverPath is not null && (job.Target is Container.Mp4 or Container.M4a or Container.Mp3);
         if (coverAsStream) args.AddRange(["-i", coverPath!]);
 
         foreach (var (choice, _) in streams)
@@ -54,7 +54,7 @@ public static class FfmpegCommandBuilder
             if (plan.Action == StreamAction.Encode)
             {
                 if (choice.Source.Type == StreamType.Video) AddVideoEncoder(args, spec, choice.Source, plan.Codec, job, Local);
-                else AddAudioEncoder(args, spec, choice.Source, plan.Codec);
+                else AddAudioEncoder(args, spec, choice.Source, plan.Codec, job);
             }
             else if (choice.Source.Type == StreamType.Video) AddVideoCopyFixes(args, spec, choice.Source, job, compatibility);
 
@@ -73,7 +73,9 @@ public static class FfmpegCommandBuilder
                 $"-metadata:s:t:{n}", $"filename=cover{Path.GetExtension(coverPath)}"]);
         }
 
-        if (job.Target == Container.Mp4) args.AddRange(["-movflags", "+faststart"]);
+        // Eski çalarlar ID3v2.3 okur; ffmpeg varsayılanı 2.4'tür.
+        if (job.Target == Container.Mp3) args.AddRange(["-id3v2_version", "3", "-write_id3v1", job.WriteId3v1 && job.KeepTags ? "1" : "0"]);
+        if (job.Target is Container.Mp4 or Container.M4a) args.AddRange(["-movflags", "+faststart"]);
         if (job.CleanTags || !job.KeepTags) args.AddRange(["-fflags", "+bitexact"]);
         args.Add(output);
         return args;
@@ -86,7 +88,7 @@ public static class FfmpegCommandBuilder
             .Select(c => (Choice: c, Plan: ContainerRules.Plan(c.Source, job, compatibility)))
             .Where(x => x.Plan.Action != StreamAction.Unsupported)
             .OrderBy(x => x.Choice.Source.Type).ToList();
-        return job.Target == Container.Opus ? list.Take(1).ToList() : list;
+        return job.Target.IsAudio() ? list.Take(1).ToList() : list;
     }
 
     private static void AddMetadata(List<string> args, Job job, bool attachments)
@@ -125,42 +127,77 @@ public static class FfmpegCommandBuilder
             filters.Add($"subtitles=filename={EscapeFilter(sub.ExternalPath is { } p ? local(p) : job.File.Path)}" +
                 (sub.ExternalPath is null ? $":si={sub.TypeIndex}" : ""));
 
-        if (codec == "libvpx-vp9")
-        {
-            args.AddRange([$"-crf:{spec}", (job.Crf + 11).ToString(), $"-b:{spec}", "0", "-row-mt", "1",
-                "-deadline", "good", "-cpu-used", "3"]);
-        }
-        else
-        {
-            var output = s;
-            if (s.Macroblocks > CompatibilityChecker.MaxFrameMacroblocks)
-            {
-                filters.Add("scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2");
-                output = s with { Width = 1920, Height = 1080 };
-            }
-            else if (s.Width % 2 != 0 || s.Height % 2 != 0) filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2");
+        var (width, height) = OutputSize(s, job, codec);
+        if (height < s.Height - 1) filters.Add($"scale={width}:{height}");
+        else if (s.Width % 2 != 0 || s.Height % 2 != 0) filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2");
 
-            double fps = s.Fps;
-            while (output.Macroblocks * fps > CompatibilityChecker.MaxMacroblocksPerSecond) fps /= 2;
-            if (fps != s.Fps) filters.Add($"fps={fps.ToString("0.#####", CultureInfo.InvariantCulture)}");
-
-            args.AddRange([$"-preset:{spec}", job.Preset, $"-crf:{spec}", job.Crf.ToString(),
-                $"-profile:{spec}", "high", $"-level:{spec}", "4.1",
-                $"-refs:{spec}", Math.Min(CompatibilityChecker.MaxRefs(output), 5).ToString(),
-                $"-maxrate:{spec}", "50M", $"-bufsize:{spec}", "62500k"]);
-            if (job.Tune != Tune.None) args.AddRange([$"-tune:{spec}", job.Tune.ToString().ToLowerInvariant()]);
+        // Aynı görsel kalite için her kodlayıcının CRF ölçeği kaydırılır.
+        switch (codec)
+        {
+            case "libvpx-vp9":
+                args.AddRange([$"-crf:{spec}", (job.Crf + 11).ToString(), $"-b:{spec}", "0", "-row-mt", "1",
+                    "-deadline", "good", "-cpu-used", "3"]);
+                break;
+            case "libsvtav1":
+                var speed = job.Preset switch { "veryfast" => "10", "fast" => "8", "slow" => "5", "slower" => "4", _ => "6" };
+                args.AddRange([$"-crf:{spec}", (job.Crf + 10).ToString(), $"-preset:{spec}", speed]);
+                break;
+            case "libx265":
+                args.AddRange([$"-crf:{spec}", (job.Crf + 2).ToString(), $"-preset:{spec}", job.Preset]);
+                // x265'te "film" ayarı yoktur.
+                if (job.Tune is Tune.Animation or Tune.Grain) args.AddRange([$"-tune:{spec}", job.Tune.ToString().ToLowerInvariant()]);
+                if (job.Target == Container.Mp4) args.AddRange([$"-tag:{spec}", "hvc1"]);
+                break;
+            default:
+                var output = s with { Width = width, Height = height };
+                double fps = s.Fps;
+                while (output.Macroblocks * fps > CompatibilityChecker.MaxMacroblocksPerSecond) fps /= 2;
+                if (fps != s.Fps) filters.Add($"fps={fps.ToString("0.#####", CultureInfo.InvariantCulture)}");
+                args.AddRange([$"-preset:{spec}", job.Preset, $"-crf:{spec}", job.Crf.ToString(),
+                    $"-profile:{spec}", "high", $"-level:{spec}", "4.1",
+                    $"-refs:{spec}", Math.Min(CompatibilityChecker.MaxRefs(output), 5).ToString(),
+                    $"-maxrate:{spec}", "50M", $"-bufsize:{spec}", "62500k"]);
+                if (job.Tune != Tune.None) args.AddRange([$"-tune:{spec}", job.Tune.ToString().ToLowerInvariant()]);
+                break;
         }
-        args.AddRange([$"-pix_fmt:{spec}", "yuv420p"]);
+        // H.265 ve AV1 10-bit kaynağı (HDR dahil) olduğu gibi taşıyabilir.
+        bool tenBit = s.BitDepth > 8 && (codec is "libx265" or "libsvtav1");
+        args.AddRange([$"-pix_fmt:{spec}", tenBit ? "yuv420p10le" : "yuv420p"]);
         if (filters.Count > 0) args.AddRange([$"-filter:{spec}", string.Join(',', filters)]);
     }
 
-    private static void AddAudioEncoder(List<string> args, string spec, MediaStream s, string codec)
+    /// <summary>Kodlanan görüntünün boyutu. Hiçbir zaman büyütmez; H.264'te level 4.1 sınırını aşmaz.</summary>
+    public static (int Width, int Height) OutputSize(MediaStream s, Job job, string codec)
     {
-        int channels = s.Channels == 0 ? 2 : s.Channels;
-        int kbps = codec == "libopus" ? Math.Min(channels * 64, 450) : channels <= 2 ? 192 : Math.Min(channels * 64, 512);
-        args.AddRange([$"-b:{spec}", $"{kbps}k"]);
-        // libopus ve aac, DTS/AC-3'ün "5.1(side)" düzenini doğrudan kabul etmeyebilir.
-        if (channels > 2) args.AddRange([$"-filter:{spec}", "aformat=channel_layouts=7.1|5.1|stereo"]);
+        double scale = job.MaxHeight > 0 && s.Height > job.MaxHeight ? (double)job.MaxHeight / s.Height : 1;
+        var size = Even(scale);
+        if (codec == "libx264" && (s with { Width = size.Width, Height = size.Height }).Macroblocks > CompatibilityChecker.MaxFrameMacroblocks)
+            size = Even(Math.Min(1920.0 / s.Width, 1080.0 / s.Height));
+        return size;
+
+        (int Width, int Height) Even(double k) => ((int)Math.Round(s.Width * k / 2 - 0.01) * 2, (int)Math.Round(s.Height * k / 2 - 0.01) * 2);
+    }
+
+    public static int OutputChannels(MediaStream s, Job job, string codec) =>
+        Math.Min(s.Channels == 0 ? 2 : s.Channels, job.Stereo || codec == "libmp3lame" ? 2 : codec == "ac3" ? 6 : 8);
+
+    private static void AddAudioEncoder(List<string> args, string spec, MediaStream s, string codec, Job job)
+    {
+        int source = s.Channels == 0 ? 2 : s.Channels, channels = OutputChannels(s, job, codec);
+        if (codec != "flac")
+        {
+            int kbps = job.AudioKbps > 0 ? job.AudioKbps : codec switch
+            {
+                "libopus" => channels * 64,
+                "ac3" when channels > 2 => 448,
+                _ => channels <= 2 ? 192 : channels * 64,
+            };
+            int limit = codec switch { "libopus" => Math.Min(channels * 256, 510), "libmp3lame" => 320, "ac3" => 640, _ => 512 };
+            args.AddRange([$"-b:{spec}", $"{Math.Min(kbps, limit)}k"]);
+        }
+        // Kodlayıcılar DTS/AC-3'ün "5.1(side)" düzenini doğrudan kabul etmeyebilir.
+        if (source > 2) args.AddRange([$"-filter:{spec}", "aformat=channel_layouts=" +
+            (channels <= 2 ? "stereo" : codec == "ac3" ? "5.1|stereo" : "7.1|5.1|stereo")]);
     }
 
     /// <summary>Filtre değeri iki kez çözümlenir: önce seçenek, sonra filtre zinciri düzeyinde.</summary>

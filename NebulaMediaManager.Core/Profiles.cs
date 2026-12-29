@@ -7,25 +7,26 @@ public static class Profiles
 {
     public static void Apply(Job job, Profile profile)
     {
+        job.ClearCustom();
         (job.Target, job.Mode) = profile switch
         {
             Profile.QuickFix => (Container.Mp4, EncodeMode.OnlyIfContainerRequires),
             Profile.PlayAnywhere => (Container.Mp4, EncodeMode.IfRecommended),
             Profile.Archive => (Container.Mkv, EncodeMode.OnlyIfContainerRequires),
             Profile.Web => (Container.WebM, EncodeMode.OnlyIfContainerRequires),
-            Profile.AudioOnly => (Container.Opus, EncodeMode.OnlyIfContainerRequires),
+            Profile.AudioOnly => (job.Target.IsAudio() ? job.Target : Container.M4a, EncodeMode.OnlyIfContainerRequires),
             _ => (job.Target, job.Mode),
         };
     }
 
     /// <summary>Ayarlar bir amaca uymuyorsa (elle değiştirilmişse) null.</summary>
-    public static Profile? Current(Job job) => (job.Target, job.Mode) switch
+    public static Profile? Current(Job job) => job.CustomName is not null ? null : (job.Target, job.Mode) switch
     {
         (Container.Mp4, EncodeMode.OnlyIfContainerRequires) => Profile.QuickFix,
         (Container.Mp4, EncodeMode.IfRecommended) => Profile.PlayAnywhere,
         (Container.Mkv, EncodeMode.OnlyIfContainerRequires) => Profile.Archive,
         (Container.WebM, EncodeMode.OnlyIfContainerRequires) => Profile.Web,
-        (Container.Opus, EncodeMode.OnlyIfContainerRequires) => Profile.AudioOnly,
+        (Container.M4a or Container.Mp3 or Container.Opus, EncodeMode.OnlyIfContainerRequires) => Profile.AudioOnly,
         _ => null,
     };
 

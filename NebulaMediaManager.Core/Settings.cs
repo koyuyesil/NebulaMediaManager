@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NebulaMediaManager.Core;
 
@@ -13,6 +14,15 @@ public sealed class Settings
     /// <summary>MP3'e ID3v2.3'ün yanında eski cihazlar için ID3v1 de yazar.</summary>
     public bool WriteId3v1 { get; set; }
 
+    /// <summary>Boşsa çıktı, kaynağın yanına yazılır.</summary>
+    public string OutputFolder { get; set; } = "";
+    public string NameTemplate { get; set; } = OutputName.Default;
+    /// <summary>Dosyada düzenin istediği etiketler yoksa.</summary>
+    public string NameFallback { get; set; } = OutputName.Default;
+    /// <summary>Dönüştürülmeyen ses dosyalarının kendisi de düzene göre yeniden adlandırılır.</summary>
+    public bool RenameTagged { get; set; }
+    public List<CustomFormat> CustomFormats { get; set; } = [];
+
     public AppTheme Theme { get; set; }
     /// <summary>Pencere kapatılınca uygulama tepside çalışmayı sürdürür.</summary>
     public bool CloseToTray { get; set; } = true;
@@ -21,15 +31,18 @@ public sealed class Settings
     private static string FilePath => Path.Combine(Environment.GetEnvironmentVariable("NEBULA_DATA") ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager"), "settings.json");
 
+    // Seçenekler adıyla saklanır; ileride araya yenisi eklenince kayıtlı biçimler bozulmaz.
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+
     public static Settings Load()
     {
-        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new(); }
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new() : new(); }
         catch (JsonException) { return new(); }
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
     }
 }

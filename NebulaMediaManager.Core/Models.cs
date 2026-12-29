@@ -1,7 +1,7 @@
 namespace NebulaMediaManager.Core;
 
 public enum StreamType { Video, Audio, Subtitle }
-public enum Container { Mkv, Mp4, WebM, Opus }
+public enum Container { Mkv, Mp4, WebM, Opus, M4a, Mp3 }
 
 /// <summary>Dosya içindeki veya yanındaki tek bir akış.</summary>
 public sealed record MediaStream
@@ -74,6 +74,9 @@ public enum Tune { None, Film, Animation, Grain }
 /// <summary>Tek dosyanın işlenme ayarları.</summary>
 public sealed class Job
 {
+    public const int DefaultCrf = 20;
+    public const string DefaultPreset = "medium";
+
     public Job(MediaFile file)
     {
         File = file;
@@ -81,7 +84,9 @@ public sealed class Job
         Tags = new Dictionary<string, string>(file.Tags, StringComparer.OrdinalIgnoreCase);
     }
 
-    public MediaFile File { get; }
+    public MediaFile File { get; private set; }
+    /// <summary>Dosya diskte yeniden adlandırıldı.</summary>
+    public void MovedTo(string path) => File = File with { Path = path };
     public List<StreamChoice> Choices { get; }
     public Dictionary<string, string> Tags { get; }
     public Container Target { get; set; } = Container.Mp4;
@@ -93,8 +98,28 @@ public sealed class Job
     /// <summary>Düzenlenebilir alanlar dışındaki etiketleri (reklam, encoder, yorum) siler.</summary>
     public bool CleanTags { get; set; } = true;
     public EncodeMode Mode { get; set; } = EncodeMode.OnlyIfContainerRequires;
-    public int Crf { get; set; } = 20;
-    public string Preset { get; set; } = "medium";
+    public int Crf { get; set; } = DefaultCrf;
+    public string Preset { get; set; } = DefaultPreset;
     public Tune Tune { get; set; }
     public MediaStream? BurnSubtitle { get; set; }
+
+    // Özel biçimle gelen ayarlar. Auto: taşıyıcıya uyan akış kopyalanır, uymayan en yaygın biçime kodlanır.
+    /// <summary>Uygulanan özel biçimin adı; hazır amaçlarda null.</summary>
+    public string? CustomName { get; set; }
+    public VideoCodec Video { get; set; }
+    /// <summary>0: özgün boyut.</summary>
+    public int MaxHeight { get; set; }
+    public AudioCodec Audio { get; set; }
+    /// <summary>0: kanal sayısına göre.</summary>
+    public int AudioKbps { get; set; }
+    public bool Stereo { get; set; }
+    /// <summary>MP3 çıktısına ID3v1 de yazar.</summary>
+    public bool WriteId3v1 { get; set; }
+
+    /// <summary>Özel biçimden hazır bir amaca dönerken artık ayar bırakmaz.</summary>
+    public void ClearCustom()
+    {
+        if (CustomName is not null) (Crf, Preset) = (DefaultCrf, DefaultPreset);
+        (CustomName, Video, MaxHeight, Audio, AudioKbps, Stereo) = (null, VideoCodec.Auto, 0, AudioCodec.Auto, 0, false);
+    }
 }

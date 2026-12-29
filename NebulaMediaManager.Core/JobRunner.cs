@@ -7,16 +7,15 @@ public static class JobRunner
 {
     /// <returns>Oluşan dosyanın yolu.</returns>
     public static async Task<string> RunAsync(Job job, string? outputFolder, bool overwrite,
-        IProgress<double>? progress = null, CancellationToken ct = default)
+        IProgress<double>? progress = null, CancellationToken ct = default, NameFormat? name = null, int number = 1, int total = 1)
     {
         var source = job.File.Path;
-        var folder = outputFolder ?? Path.GetDirectoryName(source)!;
-        Directory.CreateDirectory(folder);
         var extension = ContainerRules.Extension(job.Target);
-        var final = Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + extension);
+        var final = Path.Combine(outputFolder ?? Path.GetDirectoryName(source)!, OutputName.Build(job, name ??= new(), number, total) + extension);
+        var folder = Path.GetDirectoryName(final)!; // kalıp alt klasör açmış olabilir
+        Directory.CreateDirectory(folder);
         bool replacesSource = string.Equals(final, source, StringComparison.OrdinalIgnoreCase);
-        // "Üzerine yaz" yalnızca kaynağın kendisini değiştirir; ilgisiz bir dosyayı ezmez.
-        if (!(overwrite && replacesSource)) final = Unique(final);
+        // "Üzerine yaz" yalnızca kaynağın kendisini değiştirir; ilgisiz bir dosyayı ezmez (aşağıda Unique).
 
         var partial = Path.Combine(folder, $".nebula-{Guid.NewGuid():N}{extension}");
         var temp = Directory.CreateTempSubdirectory("nebula-");
@@ -28,6 +27,13 @@ public static class JobRunner
             await Ffmpeg.RunAsync(args, job.File.Duration, progress, ct);
             if (job.Target == Container.Opus && cover is not null) AudioTagger.SetCover(partial, cover);
             await VerifyAsync(job, partial, ct);
+            if (OutputName.UsesCrc(OutputName.Choose(job, name)))
+            {
+                var crc = await OutputName.Crc32Async(partial, ct);
+                final = Path.Combine(folder, Path.GetFileName(OutputName.Build(job, name, number, total, crc)) + extension);
+                replacesSource = false;
+            }
+            if (!(overwrite && replacesSource)) final = Unique(final);
             File.Move(partial, final, overwrite: overwrite && replacesSource);
             return final;
         }
@@ -73,8 +79,22 @@ public static class JobRunner
         // Altyazı sürenin sonunu uzatabilir; yalnızca kısalma hatadır.
         var tolerance = TimeSpan.FromSeconds(Math.Max(2, job.File.Duration.TotalSeconds * 0.02));
         bool allMain = job.Choices.Where(c => c.Source.Type != StreamType.Subtitle).All(c => c.Selected);
-        if (allMain && job.Target != Container.Opus && result.Duration + tolerance < job.File.Duration)
+        if (allMain && !job.Target.IsAudio() && result.Duration + tolerance < job.File.Duration)
             throw new FfmpegException($"Doğrulama başarısız: süre {job.File.Duration:g} yerine {result.Duration:g}.");
+    }
+
+    /// <summary>Dönüştürmeden, dosyayı bulunduğu klasörde düzene göre yeniden adlandırır.</summary>
+    public static async Task<string> RenameAsync(Job job, NameFormat name, int number, int total, CancellationToken ct = default)
+    {
+        var source = job.File.Path;
+        var crc = OutputName.UsesCrc(OutputName.Choose(job, name)) ? await OutputName.Crc32Async(source, ct) : "";
+        var final = Path.Combine(Path.GetDirectoryName(source)!, OutputName.Build(job, name, number, total, crc, inPlace: true) + Path.GetExtension(source));
+        if (final == source) return source;
+        Directory.CreateDirectory(Path.GetDirectoryName(final)!);
+        // Yalnızca büyük/küçük harf değişiyorsa hedef zaten kaynağın kendisidir.
+        if (!final.Equals(source, StringComparison.OrdinalIgnoreCase)) final = Unique(final);
+        File.Move(source, final);
+        return final;
     }
 
     private static string Unique(string path)

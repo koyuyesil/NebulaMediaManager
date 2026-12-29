@@ -11,6 +11,10 @@ public sealed partial class MainWindow
     private static readonly Profile[] VideoProfiles = [Profile.QuickFix, Profile.PlayAnywhere, Profile.Archive, Profile.Web, Profile.AudioOnly];
     private static readonly Profile[] AudioProfiles = [Profile.TagsOnly, Profile.AudioOnly, Profile.Archive];
 
+    private static readonly Container[] AudioContainers = [Container.M4a, Container.Mp3, Container.Opus];
+    private static readonly int[] AudioRates = [0, 96, 128, 160, 192, 256, 320];
+    private static readonly string[] PresetNames = ["En hızlı (daha büyük dosya)", "Hızlı", "Dengeli (önerilen)", "Yavaş", "En yavaş (daha küçük dosya)"];
+
     /// <summary>Hız listesiyle aynı sırada x264 adları.</summary>
     private static readonly string[] Presets = ["veryfast", "fast", "medium", "slow", "slower"];
 
@@ -51,8 +55,13 @@ public sealed partial class MainWindow
         _target.SelectionChanged += (_, _) => Change(i =>
         {
             if (i.TagsOnly) i.Apply(Profile.AudioOnly);
+            i.Job.ClearCustom();
             i.Job.Target = (Container)_target.SelectedIndex;
         }, refresh: true);
+        _audioFormat.SelectionChanged += (_, _) => ChangeAudio(j => j.Target = AudioContainers[_audioFormat.SelectedIndex]);
+        _audioRate.SelectionChanged += (_, _) => ChangeAudio(j => j.AudioKbps = AudioRates[_audioRate.SelectedIndex]);
+        _editFormat.Click += (_, _) => { if (CurrentFormat is { } f) Run(() => EditFormatAsync(f)); };
+        _deleteFormat.Click += (_, _) => { if (CurrentFormat is { } f) Run(() => DeleteFormatAsync(f)); };
         _mode.SelectionChanged += (_, _) => ChangeVideo(j => j.Mode = (EncodeMode)_mode.SelectedIndex, refresh: true);
         _crf.ValueChanged += (_, _) => { ShowQuality(); ChangeVideo(j => j.Crf = (int)_crf.Value); };
         _preset.SelectionChanged += (_, _) => ChangeVideo(j => j.Preset = Presets[_preset.SelectedIndex]);
@@ -71,6 +80,17 @@ public sealed partial class MainWindow
         OnCheck(_id3v1, v => { if (_loading) return; _settings.WriteId3v1 = v; _settings.Save(); Change(_ => { }); });
         _tree.Changed += () => { _shown?.MarkChanged(); Refresh(); };
     }
+
+    private void ChangeAudio(Action<Job> action)
+    {
+        if (_loading) return;
+        foreach (var i in Selected.Where(i => i.Profile == Profile.AudioOnly)) { action(i.Job); i.MarkChanged(); }
+        Refresh();
+    }
+
+    /// <summary>Seçili dosyaların tümünde uygulanmış, kayıtlı özel biçim.</summary>
+    private CustomFormat? CurrentFormat => Selected is { Count: > 0 } s && s.All(i => i.Job.CustomName == s[0].Job.CustomName)
+        ? _settings.CustomFormats.FirstOrDefault(f => f.Name == s[0].Job.CustomName) : null;
 
     private static void OnCheck(CheckBox box, Action<bool> action)
     {
@@ -165,8 +185,29 @@ public sealed partial class MainWindow
         foreach (var p in options)
             _profiles.Children.Add(ProfileButton(p, selected.All(i => i.Profile == p), !many && item.Recommended == p));
 
+        var current = CurrentFormat;
+        bool allAudio = selected.All(i => i.Job.File.Video is null);
+        foreach (var f in _settings.CustomFormats.Where(f => !allAudio || f.Target.IsAudio()))
+        {
+            var card = Card(f.Name, Describe.Custom(f), "\uE9E9", f == current, false);
+            card.Click += (_, _) => ApplyFormat(f);
+            _profiles.Children.Add(card);
+        }
+        var add = Card("Özel biçim ekle", "Dosya türü, video, ses ve boyutu sen seç", "\uE710", false, false);
+        add.Click += (_, _) => { add.IsChecked = false; Run(() => EditFormatAsync(null)); };
+        _profiles.Children.Add(add);
+        _customBar.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
+
+        bool audioOutput = selected.All(i => i.Profile == Profile.AudioOnly);
+        _audioCard.Visibility = audioOutput ? Visibility.Visible : Visibility.Collapsed;
+        if (audioOutput)
+        {
+            _audioFormat.SelectedIndex = selected.All(i => i.Job.Target == item.Job.Target) ? Array.IndexOf(AudioContainers, item.Job.Target) : -1;
+            _audioRate.SelectedIndex = selected.All(i => i.Job.AudioKbps == item.Job.AudioKbps) ? Array.IndexOf(AudioRates, item.Job.AudioKbps) : -1;
+        }
+
         var summary = item.TagsOnly ? "Yalnızca etiketler değişir; sese dokunulmaz." : JobSummary.Of(item.Job).ToString();
-        if (!item.TagsOnly && item.Job.Target != Container.Mkv && item.Job.File.Of(StreamType.Subtitle).Any(s => s.Format is "ASS" or "SSA" || s.IsImageSubtitle))
+        if (!item.TagsOnly && item.Job.Target != Container.Mkv && !item.Job.Target.IsAudio() && item.Job.File.Of(StreamType.Subtitle).Any(s => s.Format is "ASS" or "SSA" || s.IsImageSubtitle))
             summary += "\nAltyazıları birebir korumak için Arşivle'yi seç.";
         _summary.Text = summary;
         _summary.Visibility = _tree.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
@@ -187,6 +228,18 @@ public sealed partial class MainWindow
     private ToggleButton ProfileButton(Profile profile, bool on, bool recommended)
     {
         var (title, detail, glyph) = Describe.Profile(profile);
+        var button = Card(title, detail, glyph, on, recommended);
+        button.Click += (_, _) =>
+        {
+            // Karışık seçimde video hedefleri ses dosyalarına uygulanmaz.
+            foreach (var i in Selected) if (i.Job.File.Video is not null || AudioProfiles.Contains(profile)) i.Apply(profile);
+            Refresh();
+        };
+        return button;
+    }
+
+    private static ToggleButton Card(string title, string detail, string glyph, bool on, bool recommended)
+    {
         var top = Ui.Row(Ui.Icon(glyph, 20));
         if (recommended) top.Children.Add(Ui.Chip("Önerilen", Tone.Success));
         // Seçili düğmenin zemini vurgu rengi olduğundan yazılar rengini düğmeden alır.
@@ -194,16 +247,10 @@ public sealed partial class MainWindow
         {
             IsChecked = on, Width = 134, Height = 124,
             HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(12),
-            Content = Ui.Column(4, top, new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+            Content = Ui.Column(4, top, new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
                 new TextBlock { Text = detail, FontSize = 12, TextWrapping = TextWrapping.Wrap, Opacity = 0.85 }),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{title}. {detail}");
-        button.Click += (_, _) =>
-        {
-            // Karışık seçimde video hedefleri ses dosyalarına uygulanmaz.
-            foreach (var i in Selected) if (i.Job.File.Video is not null || AudioProfiles.Contains(profile)) i.Apply(profile);
-            Refresh();
-        };
         return button;
     }
 
@@ -251,8 +298,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private void ShowQuality() => _crfText.Text = $"CRF {_crf.Value:0} · " + _crf.Value switch
-        { <= 17 => "çok yüksek kalite, büyük dosya", <= 21 => "yüksek kalite (önerilen)", <= 24 => "iyi kalite, küçük dosya", _ => "düşük kalite, en küçük dosya" };
+    private void ShowQuality() => _crfText.Text = Describe.Quality((int)_crf.Value);
 
     /// <summary>Dili bilinmeyen akışlar yanlışlıkla silinmesin diye tutulur.</summary>
     private void ApplyLanguages()

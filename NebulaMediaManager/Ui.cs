@@ -137,13 +137,45 @@ internal static class Describe
     public static string Remaining(TimeSpan t) => t.TotalMinutes < 1 ? "1 dakikadan az kaldı"
         : t.TotalHours < 1 ? $"yaklaşık {Math.Ceiling(t.TotalMinutes):0} dakika kaldı" : $"yaklaşık {(int)t.TotalHours} saat {t.Minutes} dakika kaldı";
 
+    public static string Quality(int crf) => $"CRF {crf} · " + crf switch
+        { <= 17 => "çok yüksek kalite, büyük dosya", <= 21 => "yüksek kalite (önerilen)", <= 24 => "iyi kalite, küçük dosya", _ => "düşük kalite, en küçük dosya" };
+
+    public static string Container(Container c) => c switch
+    {
+        Core.Container.Mkv => "MKV", Core.Container.Mp4 => "MP4", Core.Container.WebM => "WebM",
+        Core.Container.M4a => "AAC / M4A (yalnızca ses)", Core.Container.Mp3 => "MP3 (yalnızca ses)", _ => "Opus (yalnızca ses)",
+    };
+
+    public static string Codec(VideoCodec c) => c switch
+        { VideoCodec.H264 => "H.264 (en uyumlu)", VideoCodec.H265 => "H.265 (daha küçük)", VideoCodec.Av1 => "AV1 (en küçük)", VideoCodec.Vp9 => "VP9", _ => "Uyuyorsa kopyala" };
+
+    public static string Codec(AudioCodec c, Container container) => c switch
+    {
+        AudioCodec.Auto when container.IsAudio() => container switch { Core.Container.M4a => "AAC", Core.Container.Mp3 => "MP3", _ => "Opus" },
+        AudioCodec.Auto => "Uyuyorsa kopyala", AudioCodec.Ac3 => "AC-3 (Dolby Digital)", AudioCodec.Flac => "FLAC (kayıpsız)", _ => Formats.FormatName(c),
+    };
+
+    /// <summary>Kart açıklaması: "MP4 · H.265 · 720p · AAC 128k"</summary>
+    public static string Custom(CustomFormat f)
+    {
+        var parts = new List<string> { ContainerRules.Extension(f.Target)[1..].ToUpperInvariant() };
+        if (!f.Target.IsAudio())
+        {
+            if (f.Video != VideoCodec.Auto) parts.Add(f.Video switch { VideoCodec.H264 => "H.264", VideoCodec.H265 => "H.265", _ => Formats.FormatName(f.Video) });
+            if (f.MaxHeight > 0) parts.Add($"{f.MaxHeight}p");
+        }
+        var audio = $"{(f.Audio == AudioCodec.Auto ? "" : Formats.FormatName(f.Audio))} {(f.AudioKbps > 0 ? $"{f.AudioKbps}k" : "")}".Trim();
+        if (audio != "") parts.Add(audio);
+        return string.Join(" · ", parts);
+    }
+
     public static (string Title, string Detail, string Glyph) Profile(Profile p) => p switch
     {
         Core.Profile.QuickFix => ("Hızlı düzelt", "MP4 yapar, videoyu yeniden kodlamaz", "\uE945"),
         Core.Profile.PlayAnywhere => ("Her yerde oynat", "MP4, yalnızca gerekiyorsa kodlar", "\uE7F4"),
         Core.Profile.Archive => ("Arşivle", "MKV, akışları aynen saklar", "\uE7B8"),
         Core.Profile.Web => ("Web için", "WebM, gerekirse VP9 ve Opus", "\uE774"),
-        Core.Profile.AudioOnly => ("Yalnızca ses", "Tek parça Opus dosyası", "\uE8D6"),
+        Core.Profile.AudioOnly => ("Yalnızca ses", "AAC, MP3 veya Opus dosyası", "\uE8D6"),
         _ => ("Etiketleri düzenle", "Ses verisine dokunmaz", "\uE8EC"),
     };
 }

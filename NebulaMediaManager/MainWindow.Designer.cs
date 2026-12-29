@@ -30,6 +30,8 @@ partial class MainWindow
     private SelectorBarItem _filterAll = null!, _filterFix = null!, _filterApproved = null!;
     private Button _addFiles = null!, _addFolder = null!, _remove = null!, _recommendAll = null!;
     private ToggleButton _multiSelect = null!;
+    private Button _selectAll = null!;
+    private TextBlock _selectAllText = null!;
     private ListView _files = null!;
 
     // Düzenleyici
@@ -42,6 +44,10 @@ partial class MainWindow
 
     // Dönüştür
     private VariableSizedWrapGrid _profiles = null!;
+    private Border _audioCard = null!;
+    private ComboBox _audioFormat = null!, _audioRate = null!;
+    private StackPanel _customBar = null!;
+    private Button _editFormat = null!, _deleteFormat = null!;
     private TextBlock _summary = null!;
     private StreamTree _tree = null!;
     private Border _multiNote = null!;
@@ -169,6 +175,8 @@ partial class MainWindow
         _addFiles = Ui.Labeled(new Button { Content = Ui.Icon("\uE710"), Style = SubtleButton() }, "Dosya ekle (Ctrl+O)");
         _addFolder = Ui.Labeled(new Button { Content = Ui.Icon("\uE8F4"), Style = SubtleButton() }, "Klasör ekle (Ctrl+Shift+O)");
         _multiSelect = Ui.Labeled(new ToggleButton { Content = Ui.Icon("\uE762"), MinWidth = 40, MinHeight = 40, Background = null, BorderThickness = new Thickness(0) }, "Çoklu seçim");
+        _selectAllText = new TextBlock { Text = "Tümünü seç" };
+        _selectAll = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8B3"), _selectAllText), Style = SubtleButton() }, "Tümünü seç (Ctrl+A)");
         _remove = Ui.Labeled(new Button { Content = Ui.Icon("\uE74D"), Style = SubtleButton() }, "Listeden kaldır (Delete)");
 
         _filterAll = new SelectorBarItem { Text = "Tümü" };
@@ -184,7 +192,7 @@ partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40, Margin = new Thickness(8),
         };
 
-        var tools = Ui.Row(_addFiles, _addFolder, _multiSelect, _remove);
+        var tools = Ui.Row(_addFiles, _addFolder, _remove, _multiSelect, _selectAll);
         tools.Spacing = 0;
         tools.Margin = new Thickness(4, 4, 4, 0);
         var list = Ui.Card(_files, 0);
@@ -239,6 +247,14 @@ partial class MainWindow
     private StackPanel BuildConvertPage()
     {
         _profiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 142, ItemHeight = 132 };
+        // Sıra AudioContainers ve AudioRates ile aynıdır.
+        _audioFormat = Choice("Ses biçimi", "AAC (.m4a)", "MP3", "Opus");
+        _audioRate = Choice("Bit hızı", "Otomatik", "96 kb/s", "128 kb/s", "160 kb/s", "192 kb/s", "256 kb/s", "320 kb/s");
+        _audioCard = Ui.Card(Ui.Column(8, Ui.Columns(12, (_audioFormat, 1), (_audioRate, 1)),
+            Ui.Secondary("Kaynak zaten bu biçimdeyse ve bit hızı daha yüksek değilse ses yeniden kodlanmaz.")));
+        _editFormat = new Button { Content = Ui.Row(Ui.Icon("\uE70F"), new TextBlock { Text = "Biçimi düzenle" }), MinHeight = 40 };
+        _deleteFormat = new Button { Content = Ui.Row(Ui.Icon("\uE74D"), new TextBlock { Text = "Biçimi sil" }), MinHeight = 40 };
+        _customBar = Ui.Row(_editFormat, _deleteFormat);
         _summary = Ui.Text("", "BodyStrong");
         _tree = new StreamTree();
         _multiNote = Ui.Card(Ui.Text("Birden çok dosya seçili. Hedef, dil ve etiket değişiklikleri hepsine uygulanır. Tek tek akış seçmek için bir dosya seçin."));
@@ -248,7 +264,7 @@ partial class MainWindow
         _languageCard = Ui.Card(Ui.Column(8, Ui.Text("Dile göre seç", "BodyStrong"),
             Ui.Secondary("Ses ve altyazılara uygulanır. Dili belirtilmemiş parçalar korunur."), _languages, _applyLanguages));
 
-        return Ui.Column(12, Ui.Text("Ne yapmak istiyorsun?", "BodyStrong"), _profiles, _summary, _multiNote, _tree, _languageCard);
+        return Ui.Column(12, Ui.Text("Ne yapmak istiyorsun?", "BodyStrong"), _profiles, _customBar, _audioCard, _summary, _multiNote, _tree, _languageCard);
     }
 
     private StackPanel BuildTagsPage()
@@ -282,11 +298,11 @@ partial class MainWindow
     private StackPanel BuildAdvancedPage()
     {
         // Sıralar Container, EncodeMode ve Tune ile aynıdır.
-        _target = Choice("Taşıyıcı", "MKV", "MP4", "WebM", "Opus (yalnızca ses)");
+        _target = Choice("Taşıyıcı", "MKV", "MP4", "WebM", "Opus (yalnızca ses)", "AAC / M4A (yalnızca ses)", "MP3 (yalnızca ses)");
         _mode = Choice("Video ne zaman yeniden kodlansın?", "Yalnızca taşıyıcı gerektirirse", "Önerilen durumlarda", "Her zaman");
         _crf = new Slider { Header = "Kalite", Minimum = 14, Maximum = 28, StepFrequency = 1, IsThumbToolTipEnabled = false };
         _crfText = Ui.Secondary();
-        _preset = Choice("Hız", "En hızlı (daha büyük dosya)", "Hızlı", "Dengeli (önerilen)", "Yavaş", "En yavaş (daha küçük dosya)");
+        _preset = Choice("Hız", PresetNames);
         _tune = Choice("Kaynak türü", "Belirtilmedi", "Film", "Animasyon", "Grenli film");
         _detect = new Button { Content = "Kaynağı tespit et", VerticalAlignment = VerticalAlignment.Bottom };
         _detected = Ui.Secondary();
@@ -304,9 +320,9 @@ partial class MainWindow
     private void InitializeActionBar()
     {
         _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
-        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40 }, "Çıktı klasörünü seç");
+        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40 }, "Çıktı ayarları");
         _overwrite = new ToggleSwitch { OnContent = "Üzerine yaz", OffContent = "Yeni dosya oluştur" };
-        ToolTipService.SetToolTip(_overwrite, "Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir");
+        ToolTipService.SetToolTip(_overwrite, "Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir. Başka klasör veya ad düzeni seçiliyken kullanılamaz.");
         _queueText = Ui.Secondary();
         _queueText.TextAlignment = TextAlignment.Right;
         _queueText.VerticalAlignment = VerticalAlignment.Center;

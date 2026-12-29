@@ -36,6 +36,13 @@
 - [x] Dar pencere düzeni, klavye kısayolları, kalan süre
 - [x] Hot Reload ile canlı görünüm
 
+## Aşama 8 – Özel biçim ve adlandırma
+- [x] Tümünü seç
+- [x] Özel biçim oluşturma, düzenleme, silme
+- [x] AAC (varsayılan), MP3 ve Opus ses çıktısı
+- [x] Çıktı klasörü ve etikete göre dosya adı, etiketsiz dosyaya yedek düzen
+- [x] Her uzantı için örnek dosya
+
 ## Sonraki fikirler
 - Discogs
 - Microsoft.UI.Reactor'a geçiş (kararlı sürüm çıkınca)
