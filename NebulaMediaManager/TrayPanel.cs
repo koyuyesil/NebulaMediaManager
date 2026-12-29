@@ -11,7 +11,7 @@ namespace NebulaMediaManager;
 internal sealed partial class TrayPanel : Window
 {
     private bool _loading;
-    private DateTime _hiddenAt;
+    private DateTime _hiddenAt, _shownAt;
 
     public TrayPanel(Action show, Action addFiles, Action start, Action cancel, Action<AppTheme> setTheme, Action settings, Action exit)
     {
@@ -36,6 +36,8 @@ internal sealed partial class TrayPanel : Window
         Activated += (_, e) =>
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) return;
+            // Açılırken odak bir an başka pencereye kayabilir; panel hemen kapanmasın, odağı yeniden istesin.
+            if (DateTime.UtcNow - _shownAt < TimeSpan.FromMilliseconds(500)) { RetryFocus(); return; }
             _hiddenAt = DateTime.UtcNow;
             AppWindow.Hide();
         };
@@ -62,11 +64,20 @@ internal sealed partial class TrayPanel : Window
     {
         // Açıkken simgeye basmak önce odağı düşürüp paneli gizler; aynı tıklama yeniden açmamalı.
         if (AppWindow.IsVisible || DateTime.UtcNow - _hiddenAt < TimeSpan.FromMilliseconds(250)) { AppWindow.Hide(); return; }
+        _shownAt = DateTime.UtcNow;
         Fit(icon);
         AppWindow.Show(true);
         Activate();
         Fit(icon); // ilk açılışta ölçüler pencere yüklendikten sonra kesinleşir
-        TrayIcon.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        TakeFocus();
+    }
+
+    private void TakeFocus() => TrayIcon.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+
+    private async void RetryFocus()
+    {
+        await Task.Delay(100);
+        if (AppWindow.IsVisible) TakeFocus();
     }
 
     private void Fit(RectInt32? icon)
