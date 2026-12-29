@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using NebulaMediaManager.Core;
 using Windows.ApplicationModel.DataTransfer;
@@ -8,7 +7,7 @@ using Windows.Storage;
 
 namespace NebulaMediaManager;
 
-/// <summary>Dosya listesi, komutlar ve kuyruk. Sağdaki düzenleyici MainWindow.Editor.cs içindedir.</summary>
+/// <summary>Dosya listesi, komutlar ve kuyruk. Görünüm MainWindow.Designer.cs, sağdaki düzenleyici MainWindow.Editor.cs içindedir.</summary>
 public sealed partial class MainWindow : Window
 {
     private static readonly string[] Extensions =
@@ -16,16 +15,6 @@ public sealed partial class MainWindow : Window
 
     private readonly Settings _settings = Settings.Load();
     private readonly HttpClient _http;
-    private readonly ListView _files = new() { SelectionMode = ListViewSelectionMode.Extended };
-    private readonly InfoBar _message = new() { IsOpen = false };
-    private readonly CheckBox _overwrite = new() { Content = "Kaynağın üzerine yaz" };
-    private readonly TextBlock _empty = new()
-    {
-        Text = "Dosyaları buraya sürükleyin\nveya Dosya ekle'ye dokunun", TextAlignment = TextAlignment.Center,
-        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.6,
-    };
-    private readonly AppBarButton _start, _cancel, _remove;
-    private readonly Grid _root = new() { AllowDrop = true };
     private CancellationTokenSource? _cts;
     private Task? _running;
     private string? _outputFolder;
@@ -36,36 +25,16 @@ public sealed partial class MainWindow : Window
     public MainWindow(string[] startupFiles)
     {
         _http = OnlineMetadata.CreateHttpClient(_settings);
-        Title = "Nebula Media Manager";
-        SystemBackdrop = new MicaBackdrop();
+        InitializeComponent();
+        ConnectEditor();
 
-        _start = Command("İşle", Symbol.Play, StartProcessing);
-        _cancel = Command("İptal", Symbol.Cancel, () => _cts?.Cancel());
-        _remove = Command("Kaldır", Symbol.Remove, RemoveSelected);
-        _cancel.IsEnabled = false;
-        var bar = new CommandBar { DefaultLabelPosition = CommandBarDefaultLabelPosition.Right, Background = null, HorizontalAlignment = HorizontalAlignment.Left };
-        foreach (var c in new ICommandBarElement[]
-        {
-            Command("Dosya ekle", Symbol.OpenFile, () => Run(PickFilesAsync)), Command("Klasör ekle", Symbol.Folder, () => Run(PickFolderAsync)),
-            _remove, new AppBarSeparator(), _start, _cancel, new AppBarSeparator(),
-            Command("Çıktı klasörü", Symbol.MoveToFolder, () => Run(PickOutputAsync)), BuildThemeButton(), Command("Ayarlar", Symbol.Setting, () => Run(ShowSettingsAsync)),
-        }) bar.PrimaryCommands.Add(c);
-
-        _root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        _root.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
-        _root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        _root.ColumnDefinitions.Add(new() { Width = new GridLength(2, GridUnitType.Star), MinWidth = 260 });
-        _root.ColumnDefinitions.Add(new() { Width = new GridLength(3, GridUnitType.Star) });
-        Place(bar, 0, 0, 2);
-        Place(_files, 1, 0);
-        Place(_empty, 1, 0);
-        Place(BuildEditor(), 1, 1);
-        var bottom = new StackPanel { Margin = new Thickness(12, 4, 12, 8) };
-        bottom.Children.Add(_overwrite);
-        bottom.Children.Add(_message);
-        Place(bottom, 2, 0, 2);
-        Content = _root;
-
+        _addFiles.Click += (_, _) => Run(PickFilesAsync);
+        _addFolder.Click += (_, _) => Run(PickFolderAsync);
+        _remove.Click += (_, _) => RemoveSelected();
+        _start.Click += (_, _) => StartProcessing();
+        _cancel.Click += (_, _) => _cts?.Cancel();
+        _output.Click += (_, _) => Run(PickOutputAsync);
+        _settingsButton.Click += (_, _) => Run(ShowSettingsAsync);
         _files.SelectionChanged += (_, _) => LoadEditor();
         _root.DragOver += (_, e) => e.AcceptedOperation = DataPackageOperation.Copy;
         _root.Drop += (_, e) => Run(async () =>
@@ -77,21 +46,6 @@ public sealed partial class MainWindow : Window
         InitializeShell();
         LoadEditor();
         if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
-    }
-
-    private void Place(FrameworkElement element, int row, int column, int span = 1)
-    {
-        Grid.SetRow(element, row);
-        Grid.SetColumn(element, column);
-        Grid.SetColumnSpan(element, span);
-        _root.Children.Add(element);
-    }
-
-    private static AppBarButton Command(string label, Symbol symbol, Action action)
-    {
-        var button = new AppBarButton { Label = label, Icon = new SymbolIcon(symbol) };
-        button.Click += (_, _) => action();
-        return button;
     }
 
     /// <summary>Olay işleyicilerindeki hataları yutmak yerine gösterir.</summary>

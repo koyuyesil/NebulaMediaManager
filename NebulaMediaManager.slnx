@@ -1,5 +1,22 @@
 <Solution>
-  <Project Path="NebulaMediaManager.Core/NebulaMediaManager.Core.csproj" />
-  <Project Path="NebulaMediaManager.Tests/NebulaMediaManager.Tests.csproj" />
-  <Project Path="NebulaMediaManager/NebulaMediaManager.csproj" />
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Belgeler/">
+    <File Path="PLAN.md" />
+    <File Path="README.md" />
+    <File Path="ROADMAP.md" />
+    <File Path="tools/get-ffmpeg.ps1" />
+  </Folder>
+  <Project Path="NebulaMediaManager/NebulaMediaManager.csproj" DefaultStartup="true">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="NebulaMediaManager.Core/NebulaMediaManager.Core.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="NebulaMediaManager.Tests/NebulaMediaManager.Tests.csproj">
+    <Platform Project="x64" />
+  </Project>
 </Solution>

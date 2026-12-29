@@ -8,73 +8,33 @@ namespace NebulaMediaManager;
 /// <summary>Sağdaki düzenleyici. Değişiklikler listede seçili bütün dosyalara uygulanır; ağaç ilk seçili dosyayı gösterir.</summary>
 public sealed partial class MainWindow
 {
-    private static readonly (string Key, string Label)[] TagFields =
-        [("title", "Başlık"), ("artist", "Sanatçı"), ("album", "Albüm"), ("date", "Tarih"), ("genre", "Tür"), ("track", "Parça no"), ("comment", "Açıklama")];
-
-    private readonly Pivot _editor = new() { Margin = new Thickness(8, 0, 0, 0) };
-    private readonly InfoBar _compatibility = new() { IsOpen = true, IsClosable = false };
-    private readonly ComboBox _target = Combo("Hedef taşıyıcı", "MKV", "MP4", "WebM", "Opus (yalnızca ses)");
-    private readonly TreeView _tree = new() { SelectionMode = TreeViewSelectionMode.Multiple, CanDragItems = false, AllowDrop = false };
     private readonly Dictionary<TreeViewNode, StreamChoice> _streamNodes = [];
     private readonly Dictionary<TreeViewNode, Action<Job, bool>> _metadataNodes = [];
     private readonly HashSet<TreeViewNode> _unsupported = [];
 
-    private readonly StackPanel _streamPanel = new() { Spacing = 8 };
-    private readonly TextBox _streamTitle = new() { Header = "Parça adı" };
-    private readonly TextBox _streamLanguage = new() { Header = "Dil (tur, eng…)", Width = 160 };
-    private readonly CheckBox _streamDefault = new() { Content = "Varsayılan" }, _streamForced = new() { Content = "Zorunlu" };
-    private readonly TextBox _keepLanguages = new() { Header = "Tutulacak ses ve altyazı dilleri", PlaceholderText = "tur, eng" };
     private StreamChoice? _editing;
 
-    private readonly Dictionary<string, TextBox> _tags = [];
-    private readonly CheckBox _clean = new() { Content = "Diğer etiketleri temizle (reklam, encoder, istatistik)" };
-    private readonly CheckBox _id3v1 = new() { Content = "MP3'e uyumluluk için ID3v1 de yaz" };
-
-    private readonly ComboBox _mode = Combo("Kodlama", "Yalnızca taşıyıcı gerektirirse", "Önerilen durumlarda", "Her zaman");
-    private readonly ComboBox _preset = Combo("Hız (preset)", "veryfast", "fast", "medium", "slow", "slower");
-    private readonly ComboBox _tune = Combo("Kaynak türü (tune)", "Belirtilmedi", "Film", "Animasyon", "Grenli film");
-    private readonly ComboBox _burn = Combo("Görüntüye gömülecek altyazı (libass)");
-    private readonly Slider _crf = new() { Header = "Kalite (CRF, düşük = daha iyi)", Minimum = 14, Maximum = 28, StepFrequency = 1 };
-    private readonly TextBlock _detected = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+    /// <summary>Etiket adı → metin kutusu.</summary>
+    private Dictionary<string, TextBox> _tags = null!;
 
     /// <summary>Denetimler koddan doldurulurken değişiklik olaylarını susturur.</summary>
     private bool _loading;
 
-    private static ComboBox Combo(string header, params string[] items)
+    private void ConnectEditor()
     {
-        var box = new ComboBox { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch };
-        foreach (var i in items) box.Items.Add(i);
-        return box;
-    }
-
-    private static Button Button(string text, Action action)
-    {
-        var b = new Button { Content = text };
-        b.Click += (_, _) => action();
-        return b;
-    }
-
-    private static StackPanel Row(params UIElement[] children)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var c in children) panel.Children.Add(c);
-        return panel;
-    }
-
-    private FrameworkElement BuildEditor()
-    {
-        foreach (var c in new UIElement[] { _streamTitle, _streamLanguage, Row(_streamDefault, _streamForced) }) _streamPanel.Children.Add(c);
-        AddPage("Akışlar", _compatibility, _target, _tree, _streamPanel, _keepLanguages, Button("Dil seçimini uygula", ApplyLanguages));
-
-        foreach (var (key, label) in TagFields)
+        _tags = new()
         {
-            var box = _tags[key] = new TextBox { Header = label };
+            ["title"] = _tagTitle, ["artist"] = _tagArtist, ["album"] = _tagAlbum, ["date"] = _tagDate,
+            ["genre"] = _tagGenre, ["track"] = _tagTrack, ["comment"] = _tagComment,
+        };
+        foreach (var (key, box) in _tags)
             box.TextChanged += (_, _) => Change(j => { if (box.Text == "") j.Tags.Remove(key); else j.Tags[key] = box.Text; });
-        }
-        AddPage("Metaveri", [.. _tags.Values, _clean, _id3v1, new TextBlock { Text = "Çevrimiçi ara", Margin = new Thickness(0, 8, 0, 0) },
-            Row(Button("MusicBrainz", () => Run(() => SearchAsync(MusicBrainz))), Button("AcoustID", () => Run(() => SearchAsync((o, j) => o.SearchAcoustIdAsync(j.File)))),
-                Button("TMDB", () => Run(() => SearchAsync((o, j) => o.SearchTmdbAsync(j.File.Name)))))]);
-        AddPage("Encode", _mode, _crf, _preset, _tune, Button("Kaynağı tespit et", () => Run(DetectAsync)), _detected, _burn);
+
+        _applyLanguages.Click += (_, _) => ApplyLanguages();
+        _detect.Click += (_, _) => Run(DetectAsync);
+        _musicBrainz.Click += (_, _) => Run(() => SearchAsync(MusicBrainz));
+        _acoustId.Click += (_, _) => Run(() => SearchAsync((o, j) => o.SearchAcoustIdAsync(j.File)));
+        _tmdb.Click += (_, _) => Run(() => SearchAsync((o, j) => o.SearchTmdbAsync(j.File.Name)));
 
         _target.SelectionChanged += (_, _) => Change(j => j.Target = (Container)_target.SelectedIndex, i => i.TagsOnly = false, refresh: true);
         _mode.SelectionChanged += (_, _) => Change(j => j.Mode = (EncodeMode)_mode.SelectedIndex, refresh: true);
@@ -101,20 +61,12 @@ public sealed partial class MainWindow
         _streamLanguage.LostFocus += (_, _) => ChangeStream(s => s.Language = _streamLanguage.Text = Languages.Normalize(_streamLanguage.Text), refresh: true);
         OnCheck(_streamDefault, v => ChangeStream(s => s.Default = v));
         OnCheck(_streamForced, v => ChangeStream(s => s.Forced = v));
-        return _editor;
     }
 
     private static void OnCheck(CheckBox box, Action<bool> action)
     {
         box.Checked += (_, _) => action(true);
         box.Unchecked += (_, _) => action(false);
-    }
-
-    private void AddPage(string header, params UIElement[] children)
-    {
-        var panel = new StackPanel { Spacing = 12, Padding = new Thickness(0, 0, 16, 16) };
-        foreach (var c in children) panel.Children.Add(c);
-        _editor.Items.Add(new PivotItem { Header = header, Content = new ScrollViewer { Content = panel } });
     }
 
     private void Change(Action<Job> action, Action<FileItem>? itemAction = null, bool refresh = false)
@@ -174,7 +126,6 @@ public sealed partial class MainWindow
                 _ => InfoBarSeverity.Error,
             };
             _target.SelectedIndex = item.TagsOnly ? -1 : (int)job.Target;
-            _target.PlaceholderText = "Yalnızca etiketleri güncelle (yerinde)";
 
             foreach (var (key, box) in _tags)
             {

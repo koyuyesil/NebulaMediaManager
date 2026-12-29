@@ -22,6 +22,11 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
     <ProjectReference Include="..\NebulaMediaManager.Core\NebulaMediaManager.Core.csproj" />
   </ItemGroup>
+  <!-- Visual Studio'da ilgili dosyanın altında iç içe görünürler. -->
+  <ItemGroup>
+    <Compile Update="MainWindow.*.cs" DependentUpon="MainWindow.cs" />
+    <Compile Update="TrayPanel.Designer.cs" DependentUpon="TrayPanel.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

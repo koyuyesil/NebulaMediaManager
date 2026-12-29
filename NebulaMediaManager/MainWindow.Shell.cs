@@ -8,26 +8,17 @@ namespace NebulaMediaManager;
 /// <summary>Tema, tepsi simgesi ve kapanış davranışı.</summary>
 public sealed partial class MainWindow
 {
-    private readonly RadioMenuFlyoutItem[] _themeItems = new[] { "Sistem", "Açık", "Koyu" }
-        .Select(t => new RadioMenuFlyoutItem { Text = t, GroupName = "tema" }).ToArray();
     private TrayIcon _tray = null!;
     private TrayPanel _trayPanel = null!;
     private bool _exiting;
 
-    private AppBarButton BuildThemeButton()
+    private void InitializeShell()
     {
-        var menu = new MenuFlyout();
         for (int i = 0; i < _themeItems.Length; i++)
         {
             var theme = (AppTheme)i;
             _themeItems[i].Click += (_, _) => SetTheme(theme);
-            menu.Items.Add(_themeItems[i]);
         }
-        return new AppBarButton { Label = "Tema", Icon = new FontIcon { Glyph = "\uE793" }, Flyout = menu };
-    }
-
-    private void InitializeShell()
-    {
         var icon = Path.Combine(AppContext.BaseDirectory, "app.ico");
         AppWindow.SetIcon(icon);
         _trayPanel = new TrayPanel(ShowWindow, () => { ShowWindow(); Run(PickFilesAsync); }, StartProcessing, () => _cts?.Cancel(),
