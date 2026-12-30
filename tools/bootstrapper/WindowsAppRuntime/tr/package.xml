@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Package xmlns="http://schemas.microsoft.com/developer/2004/01/bootstrapper" Name="DisplayName" Culture="Culture">
-  <Strings>
-    <String Name="DisplayName">Windows App Runtime 2.7.2 (x64)</String>
-    <String Name="Culture">tr</String>
-    <String Name="InvalidOS">Windows App Runtime (x64) yalnızca 64 bit bilgisayarlara kurulabilir.</String>
-    <String Name="GeneralFailure">Windows App Runtime kurulurken bir hata oluştu.</String>
-  </Strings>
-</Package>

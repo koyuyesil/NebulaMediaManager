@@ -62,7 +62,6 @@ uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 - `NebulaFastVideoEncoder.Tests`: kural ve uçtan uca testler
 - `samples`: her uzantı ve durum için 1080p veya üstü örnek dosya ([liste](samples/README.md))
 - `licenses`: kullanılan yazılımların lisans metinleri
-- `tools/bootstrapper`: `setup.exe` için Windows App Runtime tanımı; `Microsoft.WindowsAppSDK` paketleri güncellenince bu da güncellenir
 
 Yeni bir dil eklemek için `NebulaFastVideoEncoder.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
 

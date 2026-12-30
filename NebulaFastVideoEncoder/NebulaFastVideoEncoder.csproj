@@ -39,40 +39,4 @@
       <ResolvedFileToPublish Include="$(OutDir)$(AssemblyName).pri" RelativePath="$(AssemblyName).pri" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
-  <!-- Visual Studio'daki "Yayımla" (ClickOnce) WinUI için iki düzeltme ister.
-       1) WinRT sınıflarını içeren bildirim ClickOnce bildirimine karışınca dosyalar iki kez yazılır ve kurulum 0x80070c89 ile durur.
-          Bu yüzden o bildirim .exe içine gömülür (ClickOnce bunu normalde kapatır), ClickOnce'a ise yalın app.manifest verilir. -->
-  <Target Name="ClickOnceManifest" AfterTargets="_SetExternalWin32ManifestProperties" Condition="'$(PublishProtocol)' == 'ClickOnce'">
-    <PropertyGroup>
-      <_DeploymentBaseManifest>$(MSBuildProjectDirectory)\app.manifest</_DeploymentBaseManifest>
-      <NoWin32Manifest>false</NoWin32Manifest>
-      <Win32Manifest>$(ApplicationManifest)</Win32Manifest>
-    </PropertyGroup>
-  </Target>
-  <!-- 2) ClickOnce yalnızca program dosyalarını alır; .pri, dil ve lisans dosyaları eklenmezse program açılmaz.
-          .pri normalde bildirimden sonra üretilir; önce üretilmezse özeti tutmaz ve kurulum "Uygulama doğrulanamadı" der. -->
-  <Target Name="ClickOnceFiles" BeforeTargets="_DeploymentComputeClickOnceManifestInfo" DependsOnTargets="_GetSdkToolPaths;GetMrtPackagingOutputs;_GetDefaultResourceLanguage;_GenerateProjectPriFile;ComputeResolvedFilesToPublishList" Condition="'$(PublishProtocol)' == 'ClickOnce'">
-    <ItemGroup>
-      <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pri' Or '%(Extension)' == '.mui' Or '%(Extension)' == '.txt' Or '%(Extension)' == '.png' Or '%(Extension)' == '.html' Or $([System.String]::Copy('%(RelativePath)').Replace('/', '\').StartsWith('lang\'))" />
-      <ContentWithTargetPath Include="@(_ExtraFile)" TargetPath="%(_ExtraFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
-    </ItemGroup>
-  </Target>
-  <!-- 3) setup.exe, eksikse Windows App Runtime'ı da kurar. Visual Studio'da bunun hazır paketi yok; tanımı tools\bootstrapper içindedir.
-          setup.exe paketleri tek klasörde aradığı için hazır .NET paketleriyle birlikte obj içinde toplanır. -->
-  <ItemGroup Condition="'$(PublishProtocol)' == 'ClickOnce'">
-    <BootstrapperPackage Include="Microsoft.WindowsAppRuntime.2.x64" Install="true" ProductName="Windows App Runtime 2.7.2 (x64)" />
-  </ItemGroup>
-  <Target Name="ClickOnceBootstrapper" BeforeTargets="_DeploymentGenerateBootstrapper" Condition="'$(PublishProtocol)' == 'ClickOnce' And '$(BootstrapperEnabled)' == 'true'">
-    <PropertyGroup>
-      <_BootstrapperSource>$(MSBuildProgramFiles32)\Microsoft SDKs\ClickOnce Bootstrapper\</_BootstrapperSource>
-      <GenerateBootstrapperSdkPath>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)bootstrapper\</GenerateBootstrapperSdkPath>
-    </PropertyGroup>
-    <ItemGroup>
-      <_BootstrapperFile Include="$(_BootstrapperSource)Engine\**" To="Engine" />
-      <_BootstrapperFile Include="$(_BootstrapperSource)Schemas\**" To="Schemas" />
-      <_BootstrapperFile Include="$(MSBuildExtensionsPath)\Microsoft\VisualStudio\BootstrapperPackages\net10desktopruntime_x64\**" To="Packages\net10desktopruntime_x64" />
-      <_BootstrapperFile Include="..\tools\bootstrapper\**" To="Packages" />
-    </ItemGroup>
-    <Copy SourceFiles="@(_BootstrapperFile)" DestinationFolder="$(GenerateBootstrapperSdkPath)%(To)\%(RecursiveDir)" SkipUnchangedFiles="true" />
-  </Target>
 </Project>
