@@ -34,7 +34,7 @@ Windows 11 (64 bit) gerekir. Program şu iki ortak paketi kullanır, bunları i�
 - [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Windows App Runtime 2.7.2 (x64)](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe)
 
-ClickOnce ile hazırlanan `setup.exe` eksik olanı indirip kurar. Zip sürümünde ikisini önce siz kurarsınız:
+İkisini kurduktan sonra [son sürümün](https://github.com/koyuyesil/nebula-fast-video-encoder/releases/latest) zip dosyasını bir klasöre çıkarıp `NebulaFastVideoEncoder.exe` dosyasını çalıştırın. Paketleri şu komutlarla da kurabilirsiniz:
 
 ```powershell
 winget install Microsoft.DotNet.DesktopRuntime.10
