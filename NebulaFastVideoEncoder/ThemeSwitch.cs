@@ -35,11 +35,13 @@ internal sealed partial class ThemeSwitch : Grid
         // Yalnız simgeli düğmede başparmak 24x24 piksellik tam bir daire olur; daha geniş olsaydı elips görünürdü.
         Height = labels ? 40 : 32;
         if (!labels) Width = 3 * (Height - Frame) + Frame;
-        var round = new CornerRadius((Height - Frame) / 2);
+        // Tepsi menüsünde (yazılı hali) köşeler kart ve satırlarla aynıdır; pencerede tam yuvarlaktır.
+        var round = new CornerRadius(labels ? 6 : (Height - Frame) / 2);
         Padding = new Thickness(3);
         VerticalAlignment = VerticalAlignment.Center;
-        Style = Ui.Themed("Grid", "Background=@ControlFillColorSecondaryBrush", "BorderBrush=@ControlStrokeColorDefaultBrush", "BorderThickness=1");
-        CornerRadius = new CornerRadius(Height / 2);
+        Style = labels ? TrayLook.Themed("Grid", "Background=@TrayCard", "BorderBrush=@TrayBorder", "BorderThickness=1")
+            : Ui.Themed("Grid", "Background=@ControlFillColorSecondaryBrush", "BorderBrush=@ControlStrokeColorDefaultBrush", "BorderThickness=1");
+        CornerRadius = new CornerRadius(labels ? 7 : Height / 2);
         _thumb = new Border { Style = Ui.Themed("Border", "Background=@AccentFillColorDefaultBrush"), CornerRadius = round, RenderTransform = _offset };
         Children.Add(_thumb);
 

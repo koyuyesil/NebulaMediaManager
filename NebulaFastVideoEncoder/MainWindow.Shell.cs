@@ -16,8 +16,9 @@ public sealed partial class MainWindow
     {
         var icon = Path.Combine(AppContext.BaseDirectory, "app.ico");
         AppWindow.SetIcon(icon);
-        _trayPanel = new TrayPanel(ShowWindow, () => { ShowWindow(); Run(PickFilesAsync); }, StartProcessing, () => _cts?.Cancel(),
-            SetTheme, () => { ShowWindow(); Run(ShowSettingsAsync); }, () => Run(ExitAsync));
+        _trayPanel = new TrayPanel(ShowWindow, InWindow(PickFilesAsync), InWindow(PickFolderAsync), StartProcessing, () => _cts?.Cancel(),
+            InWindow(ShowSpeedReportAsync), InWindow(ShowOutputAsync), SetTheme, InWindow(ShowSettingsAsync), () => Run(ExitAsync));
+        Action InWindow(Func<Task> action) => () => { ShowWindow(); Run(action); };
         _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), icon, BuildInfo.Product, ShowWindow, () => _trayPanel.Toggle(_tray.Bounds));
         UpdateTray(T("Hazır"), null);
         double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;

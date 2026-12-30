@@ -14,23 +14,34 @@ internal sealed partial class TrayPanel : Window
 
     private readonly Action _connect;
 
-    public TrayPanel(Action show, Action addFiles, Action start, Action cancel, Action<AppTheme> setTheme, Action settings, Action exit)
+    public TrayPanel(Action show, Action addFiles, Action addFolder, Action start, Action cancel, Action speedReport, Action output,
+        Action<AppTheme> setTheme, Action settings, Action exit)
     {
         _connect = () =>
         {
             Connect(_show, show);
             Connect(_addFiles, addFiles);
+            Connect(_addFolder, addFolder);
             Connect(_start, start);
             Connect(_cancel, cancel);
+            Connect(_speedReport, speedReport);
+            Connect(_output, output);
             Connect(_settings, settings);
             Connect(_exit, exit);
             _theme.Selected += setTheme;
+            TrayLook.HandleKeys(_root, AppWindow.Hide, key => key switch
+            {
+                '1' => _addFiles, '2' => _addFolder, '3' => _start.Visibility == Visibility.Visible ? _start : _cancel, '4' => _speedReport,
+                'G' => _show, 'O' => _output, 'A' => _settings, 'Q' => _exit, _ => null,
+            });
         };
         Build();
         var presenter = OverlappedPresenter.CreateForContextMenu();
         presenter.IsAlwaysOnTop = true;
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
+        int round = 2; // DWMWCP_ROUND
+        DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), 33, ref round, sizeof(int));
 
         Activated += (_, e) =>
         {
@@ -58,6 +69,8 @@ internal sealed partial class TrayPanel : Window
     public void Update(string status, double? progress)
     {
         _status.Text = status;
+        // İş sürerken pencerede kapalı olan işlemler burada da kapalıdır.
+        foreach (var button in new[] { _addFiles, _addFolder, _speedReport, _output, _settings }) button.IsEnabled = progress is null;
         _progress.Visibility = _cancel.Visibility = progress is null ? Visibility.Collapsed : Visibility.Visible;
         _start.Visibility = progress is null ? Visibility.Visible : Visibility.Collapsed;
         _progress.Value = progress ?? 0;
@@ -74,6 +87,7 @@ internal sealed partial class TrayPanel : Window
         Activate();
         Fit(icon); // ilk açılışta ölçüler pencere yüklendikten sonra kesinleşir
         TakeFocus();
+        _addFiles.Focus(FocusState.Programmatic);
     }
 
     private void TakeFocus() => TrayIcon.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
@@ -87,8 +101,8 @@ internal sealed partial class TrayPanel : Window
     private void Fit(RectInt32? icon)
     {
         double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        _panel.Measure(new Size(PanelWidth, double.PositiveInfinity));
-        int width = (int)Math.Ceiling(PanelWidth * scale), height = (int)Math.Ceiling(Math.Max(_panel.DesiredSize.Height, 100) * scale);
+        _panel.Measure(new Size(TrayLook.Width, double.PositiveInfinity));
+        int width = (int)Math.Ceiling(TrayLook.Width * scale), height = (int)Math.Ceiling(Math.Max(_panel.DesiredSize.Height, 100) * scale);
         var position = AppWindow.Position;
         var area = icon is { } i ? DisplayArea.GetFromPoint(new PointInt32(i.X, i.Y), DisplayAreaFallback.Nearest)
             : AppWindow.IsVisible ? DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest) : DisplayArea.Primary;
@@ -105,4 +119,7 @@ internal sealed partial class TrayPanel : Window
         AppWindow.Hide();
         action();
     };
+
+    [System.Runtime.InteropServices.DllImport("dwmapi")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 }

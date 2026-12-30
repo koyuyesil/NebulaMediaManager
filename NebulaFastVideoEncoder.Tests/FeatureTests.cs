@@ -150,32 +150,6 @@ public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : Samp
     }
 }
 
-public sealed class ImportTests : IDisposable
-{
-    private readonly string _root = Directory.CreateTempSubdirectory("nebula-import").FullName;
-    public void Dispose() => Directory.Delete(_root, true);
-    private string P(params string[] parts) => Path.Combine([_root, .. parts]);
-
-    [Fact] public void Old_settings_are_copied_once_and_kept()
-    {
-        Directory.CreateDirectory(P("Old", "ffmpeg"));
-        File.WriteAllText(P("Old", "settings.json"), "eski");
-        File.WriteAllText(P("Old", "ffmpeg", "ffmpeg.exe"), "x");
-        Assert.Equal(P("New"), Settings.ImportOld(_root, "Old", "New"));
-        Assert.True(File.Exists(P("New", "ffmpeg", "ffmpeg.exe")));
-        Assert.True(File.Exists(P("Old", "settings.json")));
-        File.WriteAllText(P("New", "settings.json"), "yeni");
-        Settings.ImportOld(_root, "Old", "New");
-        Assert.Equal("yeni", File.ReadAllText(P("New", "settings.json")));
-    }
-
-    [Fact] public void Nothing_is_created_without_old_settings()
-    {
-        Settings.ImportOld(_root, "Old", "New");
-        Assert.Empty(Directory.GetFileSystemEntries(_root));
-    }
-}
-
 /// <summary>Dil bütün uygulama için ortaktır; diğer testler Türkçe metin beklediğinden bunlar tek başına çalışır.</summary>
 [CollectionDefinition("Dil", DisableParallelization = true)] public sealed class LanguageCollection;
 

@@ -35,33 +35,8 @@ public sealed class Settings
     public bool CloseToTray { get; set; } = true;
 
     /// <summary>NEBULA_DATA ortam değişkeni testlerin kullanıcı ayarlarına dokunmamasını sağlar.</summary>
-    internal static string Folder => Environment.GetEnvironmentVariable("NEBULA_DATA") ?? (_folder ??=
-        ImportOld(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager", "NebulaFastVideoEncoder"));
-    private static string? _folder;
-
-    /// <summary>
-    /// Uygulamanın adı değişti: yeni klasör yoksa eski ayarlar, hız kayıtları ve FFmpeg kopyalanır.
-    /// Eski klasöre dokunulmaz, çünkü eski sürüm hâlâ kurulu ve açık olabilir.
-    /// </summary>
-    public static string ImportOld(string root, string oldName, string newName)
-    {
-        string old = Path.Combine(root, oldName), folder = Path.Combine(root, newName), temp = folder + ".aktarma";
-        if (Directory.Exists(folder) || !Directory.Exists(old)) return folder;
-        try
-        {
-            // Önce yan klasöre kopyalanır; yarıda kalan kopya tamamlanmış sanılmaz.
-            if (Directory.Exists(temp)) Directory.Delete(temp, true);
-            foreach (var file in Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories))
-            {
-                var target = Path.Combine(temp, Path.GetRelativePath(old, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(file, target);
-            }
-            if (Directory.Exists(temp)) Directory.Move(temp, folder);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // aktarılamazsa varsayılan ayarlarla açılır
-        return folder;
-    }
+    internal static string Folder => Environment.GetEnvironmentVariable("NEBULA_DATA") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaFastVideoEncoder");
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
     // Seçenekler adıyla saklanır; ileride araya yenisi eklenince kayıtlı biçimler bozulmaz.
