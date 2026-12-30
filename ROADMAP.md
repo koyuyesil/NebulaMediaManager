@@ -43,6 +43,23 @@
 - [x] Çıktı klasörü ve etikete göre dosya adı, etiketsiz dosyaya yedek düzen
 - [x] Her uzantı için örnek dosya
 
+## Kilometre taşı (karar verilmedi) – Web siteleri için kodlama API'si
+Eklenip eklenmeyeceği belli değil. Hedef: aynı Windows bilgisayardaki PHP sitelerine yüklenen videoları
+paralel kodlayıp tek biçime (WebM: VP9 + Opus) çeviren, `Core`'u kullanan ayrı bir servis (`NebulaMediaManager.Server`).
+
+Akış: PHP dosyayı `move_uploaded_file()` ile `inbox` klasörüne taşır (tmp dosyası istek bitince silinir) →
+`POST /v1/jobs` → SQLite kuyruk → paralel işçiler → çıktı klasörü ve siteye imzalı webhook.
+
+- [ ] Core: web ön ayarı (tek video ve ses, stereo, en fazla 1080p, etiketsiz), HDR ton eşleme, anahtar kare ve WebM dizini, poster
+- [ ] Core: iş parçacığı sınırı, düşük öncelik, ffmpeg protokol ve biçim beyaz listesi
+- [ ] Server: iş açma, durum, iptal ve sağlık uçları; yalnızca `127.0.0.1`; yeniden başlayınca yarım işi sürdürme
+- [ ] Server: kaynak yerel yol ya da klasöre eşlenen site URL'si; sembolik bağ çözüldükten sonra izinli klasör denetimi
+- [ ] Çoklu site: ayrı anahtar, klasör ve kota, adil sıra, webhook yeniden denemesi, süre/boyut/çözünürlük sınırı
+- [ ] PHP istemcisi ve örnek yükleme sayfası
+- [ ] Windows servisi kurulumu ve eski dosya temizliği
+
+Kapsam dışı (sonra değerlendirilir): HLS, GPU kodlama, Linux, eski iPhone'lar için H.264 MP4 yedeği.
+
 ## Sonraki fikirler
 - Discogs
 - Microsoft.UI.Reactor'a geçiş (kararlı sürüm çıkınca)
