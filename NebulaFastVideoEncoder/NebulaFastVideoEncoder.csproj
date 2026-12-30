@@ -11,6 +11,8 @@
     <!-- .NET 10 Desktop Runtime ve Windows App Runtime bilgisayarda kurulu olmalıdır; programla birlikte dağıtılmaz. -->
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
+    <ProductName>Nebula Fast Video Encoder</ProductName>
+    <PublisherName>aerospace.tr</PublisherName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>app.ico</ApplicationIcon>
@@ -37,6 +39,26 @@
   <Target Name="PublishPri" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <ResolvedFileToPublish Include="$(OutDir)$(AssemblyName).pri" RelativePath="$(AssemblyName).pri" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <!-- ClickOnce ile yayında WinUI iki düzeltme ister. Yayın profilinde PublishDir kısa olmalıdır (bin\app.publish\):
+       Visual Studio 260 karakterden uzun yolları açamaz ve "yayımlanamadı [0x80070003]" der.
+       1) WinRT sınıflarını içeren bildirim ClickOnce bildirimine karışınca dosyalar iki kez yazılır ve kurulum 0x80070c89 ile durur.
+          Bu yüzden o bildirim .exe içine gömülür, ClickOnce'a yalın app.manifest verilir. -->
+  <Target Name="ClickOnceManifest" AfterTargets="_SetExternalWin32ManifestProperties" Condition="'$(PublishProtocol)' == 'ClickOnce'">
+    <PropertyGroup>
+      <_DeploymentBaseManifest>$(MSBuildProjectDirectory)\app.manifest</_DeploymentBaseManifest>
+      <NoWin32Manifest>false</NoWin32Manifest>
+      <Win32Manifest>$(ApplicationManifest)</Win32Manifest>
+    </PropertyGroup>
+  </Target>
+  <!-- 2) ClickOnce yalnızca program dosyalarını alır; öbür dosyalar (.pri, dil, lisans) burada eklenir.
+       .pri normalde bildirimden sonra üretilir; önce üretilmezse özeti tutmaz ve kurulum "Uygulama doğrulanamadı" der. -->
+  <Target Name="ClickOnceFiles" BeforeTargets="_DeploymentComputeClickOnceManifestInfo" DependsOnTargets="_GetSdkToolPaths;GetMrtPackagingOutputs;_GetDefaultResourceLanguage;_GenerateProjectPriFile;ComputeResolvedFilesToPublishList" Condition="'$(PublishProtocol)' == 'ClickOnce'">
+    <ItemGroup>
+      <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' != '.dll' And '%(Extension)' != '.exe' And '%(Extension)' != '.pdb' And '%(Extension)' != '.json' And '%(Extension)' != '.ico'" />
+      <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(RelativePath)').Replace('/', '\').StartsWith('lang\'))" />
+      <ContentWithTargetPath Include="@(_ExtraFile)" TargetPath="%(_ExtraFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 </Project>
