@@ -37,4 +37,21 @@
       <ResolvedFileToPublish Include="$(OutDir)$(AssemblyName).pri" RelativePath="$(AssemblyName).pri" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
+  <!-- Visual Studio'daki "Yayımla" (ClickOnce) WinUI için iki düzeltme ister.
+       1) WinRT sınıflarını içeren bildirim ClickOnce bildirimine karışınca dosyalar iki kez yazılır ve kurulum 0x80070c89 ile durur.
+          Bu yüzden o bildirim .exe içine gömülür (ClickOnce bunu normalde kapatır), ClickOnce'a ise yalın app.manifest verilir. -->
+  <Target Name="ClickOnceManifest" AfterTargets="_SetExternalWin32ManifestProperties" Condition="'$(PublishProtocol)' == 'ClickOnce'">
+    <PropertyGroup>
+      <_DeploymentBaseManifest>$(MSBuildProjectDirectory)\app.manifest</_DeploymentBaseManifest>
+      <NoWin32Manifest>false</NoWin32Manifest>
+      <Win32Manifest>$(ApplicationManifest)</Win32Manifest>
+    </PropertyGroup>
+  </Target>
+  <!-- 2) ClickOnce yalnızca program dosyalarını alır; .pri, dil ve lisans dosyaları eklenmezse program açılmaz. -->
+  <Target Name="ClickOnceFiles" BeforeTargets="_DeploymentComputeClickOnceManifestInfo" DependsOnTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishProtocol)' == 'ClickOnce'">
+    <ItemGroup>
+      <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pri' Or '%(Extension)' == '.mui' Or '%(Extension)' == '.txt' Or '%(Extension)' == '.png' Or '%(Extension)' == '.html' Or $([System.String]::Copy('%(RelativePath)').Replace('/', '\').StartsWith('lang\'))" />
+      <ContentWithTargetPath Include="@(_ExtraFile)" TargetPath="%(_ExtraFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>
