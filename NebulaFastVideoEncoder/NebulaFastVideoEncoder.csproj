@@ -8,8 +8,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <!-- .NET 10 Desktop Runtime bilgisayarda kurulu olmalıdır; programla birlikte dağıtılmaz. -->
+    <!-- .NET 10 Desktop Runtime ve Windows App Runtime bilgisayarda kurulu olmalıdır; programla birlikte dağıtılmaz. -->
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -21,6 +21,7 @@
     <!-- Ana paket yerine gereken parçalar: AI, ML, arama ve widget bileşenleri dağıtıma girmez. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
     <ProjectReference Include="..\NebulaFastVideoEncoder.Core\NebulaFastVideoEncoder.Core.csproj" />
   </ItemGroup>
   <!-- Visual Studio'da ilgili dosyanın altında iç içe görünürler. -->
@@ -55,5 +56,23 @@
       <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pri' Or '%(Extension)' == '.mui' Or '%(Extension)' == '.txt' Or '%(Extension)' == '.png' Or '%(Extension)' == '.html' Or $([System.String]::Copy('%(RelativePath)').Replace('/', '\').StartsWith('lang\'))" />
       <ContentWithTargetPath Include="@(_ExtraFile)" TargetPath="%(_ExtraFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+  </Target>
+  <!-- 3) setup.exe, eksikse Windows App Runtime'ı da kurar. Visual Studio'da bunun hazır paketi yok; tanımı tools\bootstrapper içindedir.
+          setup.exe paketleri tek klasörde aradığı için hazır .NET paketleriyle birlikte obj içinde toplanır. -->
+  <ItemGroup Condition="'$(PublishProtocol)' == 'ClickOnce'">
+    <BootstrapperPackage Include="Microsoft.WindowsAppRuntime.2.x64" Install="true" ProductName="Windows App Runtime 2.7.2 (x64)" />
+  </ItemGroup>
+  <Target Name="ClickOnceBootstrapper" BeforeTargets="_DeploymentGenerateBootstrapper" Condition="'$(PublishProtocol)' == 'ClickOnce' And '$(BootstrapperEnabled)' == 'true'">
+    <PropertyGroup>
+      <_BootstrapperSource>$(MSBuildProgramFiles32)\Microsoft SDKs\ClickOnce Bootstrapper\</_BootstrapperSource>
+      <GenerateBootstrapperSdkPath>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)bootstrapper\</GenerateBootstrapperSdkPath>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BootstrapperFile Include="$(_BootstrapperSource)Engine\**" To="Engine" />
+      <_BootstrapperFile Include="$(_BootstrapperSource)Schemas\**" To="Schemas" />
+      <_BootstrapperFile Include="$(MSBuildExtensionsPath)\Microsoft\VisualStudio\BootstrapperPackages\net10desktopruntime_x64\**" To="Packages\net10desktopruntime_x64" />
+      <_BootstrapperFile Include="..\tools\bootstrapper\**" To="Packages" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_BootstrapperFile)" DestinationFolder="$(GenerateBootstrapperSdkPath)%(To)\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

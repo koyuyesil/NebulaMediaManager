@@ -28,6 +28,19 @@ nedenini yazar; **Ayrıntıyı kopyala** ile alınan metin sorun bildirmek için
 Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md), Nebula uygulamalarının ortak görünümü
 [docs/DESIGN.md](docs/DESIGN.md) dosyasındadır.
 
+## Kurulum
+Windows 11 (64 bit) gerekir. Program şu iki ortak paketi kullanır, bunları içinde taşımaz:
+
+- [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Windows App Runtime 2.7.2 (x64)](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe)
+
+ClickOnce ile hazırlanan `setup.exe` eksik olanı indirip kurar. Zip sürümünde ikisini önce siz kurarsınız:
+
+```powershell
+winget install Microsoft.DotNet.DesktopRuntime.10
+winget install Microsoft.WindowsAppRuntime.2
+```
+
 ## Derleme
 Windows 11 ve .NET 10 SDK (veya üstü) gerekir.
 
@@ -49,6 +62,7 @@ uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 - `NebulaFastVideoEncoder.Tests`: kural ve uçtan uca testler
 - `samples`: her uzantı ve durum için 1080p veya üstü örnek dosya ([liste](samples/README.md))
 - `licenses`: kullanılan yazılımların lisans metinleri
+- `tools/bootstrapper`: `setup.exe` için Windows App Runtime tanımı; `Microsoft.WindowsAppSDK` paketleri güncellenince bu da güncellenir
 
 Yeni bir dil eklemek için `NebulaFastVideoEncoder.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
 
