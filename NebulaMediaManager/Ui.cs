@@ -181,7 +181,11 @@ internal static class Describe
         return string.Join(" · ", parts);
     }
 
-    private static string Size(long bytes) => bytes switch
+    /// <summary>"NVIDIA NVENC · 199 fps (8,3×) · 12 sn"</summary>
+    public static string Speed(SpeedEntry e) => $"{e.Method} · {e.FramesPerSecond:0} fps ({e.Speed:0.0}×) · " +
+        (e.Seconds < 60 ? F($"{e.Seconds:0.0} sn") : TimeSpan.FromSeconds(e.Seconds).ToString(e.Seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss"));
+
+    public static string Size(long bytes) => bytes switch
         { >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GB", >= 1 << 20 => $"{bytes / (double)(1 << 20):0} MB", _ => $"{bytes / 1024.0:0} KB" };
 
     public static string Remaining(TimeSpan t) => t.TotalMinutes < 1 ? T("1 dakikadan az kaldı")

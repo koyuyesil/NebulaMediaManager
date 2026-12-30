@@ -115,6 +115,10 @@ public sealed class Job
     public bool Stereo { get; set; }
     /// <summary>Video ekran kartıyla kodlanacaksa dolu; null iken işlemci kullanılır.</summary>
     public GpuSupport? Gpu { get; set; }
+    /// <summary>Kart bu işi kodlayamadıysa nedeni.</summary>
+    public string GpuProblem { get; set; } = "";
+    /// <summary>Son çalıştırmanın ölçümü; video kodlanmadıysa null.</summary>
+    public SpeedEntry? Speed { get; set; }
     /// <summary>MP3 çıktısına ID3v1 de yazar.</summary>
     public bool WriteId3v1 { get; set; }
 

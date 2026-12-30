@@ -1,7 +1,31 @@
 # Nebula Media Manager
 
-Medya dosyalarını mümkün olduğunca **yeniden kodlamadan** düzenler: taşıyıcı değiştirme, akış seçme, toplu metaveri,
-softsub/hardsub altyazı ve gerektiğinde x264 High@4.1 encode. Ayrıntılar: [PLAN.md](PLAN.md), [ROADMAP.md](ROADMAP.md).
+Windows için medya düzenleyici. Dosyaları mümkün olduğunca **yeniden kodlamadan** düzeltir: taşıyıcı değiştirir, akış seçer,
+etiketleri toplu düzenler ve videonun nerede oynayacağını söyler.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ana-koyu.png">
+  <img src="docs/ana-acik.png" alt="Ana pencere: dosya listesi, uyumluluk durumu ve amaç kartları">
+</picture>
+
+## Özellikler
+- **Uyumluluk:** Her dosyanın durumu ve nedeni (Evrensel uyumlu, Kodlamadan düzelir, Kısmen uyumlu, Encode önerilir); uygun olanlarda **DXVA** ve **Web** etiketi
+- **Hazır amaçlar:** Hızlı düzelt, Her yerde oynat, Arşivle, Web için, Yalnızca ses; ayrıca kendi özel biçimlerin
+- **Biçimler:** Çıktı olarak MKV, MP4, WebM, M4A, MP3 ve Opus; video için H.264, H.265, AV1 ve VP9
+- **Ekran kartıyla kodlama:** NVIDIA NVENC, Intel Quick Sync ve AMD AMF; kart kodlayamazsa işlemciyle tamamlar
+- **Hız raporu:** Her kodlamanın fps, süre ve boyutunu saklar; kartları ve ayarları karşılaştırmak için Excel'e kopyalanır
+- **Altyazı:** Ayrı parça olarak taşıma; yoğun efektli fansub ve altyazı desteklemeyen oynatıcılar için görüntüye gömme
+- **Etiketler:** Toplu düzenleme, MusicBrainz, AcoustID ve TMDB araması, etikete göre dosya adı
+- **Arayüz:** Türkçe ve İngilizce; sistem, açık ve koyu tema; dokunmaya uygun; tepside çalışma
+
+| Gelişmiş ayarlar ve kart seçimi | Hız raporu |
+|---|---|
+| ![Gelişmiş sekmesi: taşıyıcı, videoyu kodlayan ve kalite](docs/gelismis.png) | ![Hız raporu penceresi](docs/hiz-raporu.png) |
+
+Ekran kartıyla kodlama henüz her marka kartta denenmedi. Kartın görünmüyorsa Gelişmiş sekmesindeki **Ekran kartları** bölümü
+nedenini yazar; **Ayrıntıyı kopyala** ile alınan metin sorun bildirmek için yeterlidir.
+
+Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md) dosyasındadır.
 
 ## Derleme
 Windows 11 ve .NET 10 SDK (veya üstü) gerekir.
@@ -22,6 +46,15 @@ uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 - `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar, dil dosyaları (`lang`)
 - `NebulaMediaManager`: WinUI 3 arayüzü (saf C#)
 - `NebulaMediaManager.Tests`: kural ve uçtan uca testler
+- `samples`: her uzantı için küçük deneme dosyası
+
+Yeni bir dil eklemek için `NebulaMediaManager.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
+
+Kartları aynı videoyla karşılaştıran testin ölçümlerini görmek için:
+
+```powershell
+dotnet test NebulaMediaManager.Tests --filter "FullyQualifiedName~Every_technique" --logger "console;verbosity=detailed"
+```
 
 ## Lisans notu
 `ffmpeg.exe` GPL lisanslı ayrı bir programdır; dağıtımda `ffmpeg-LICENSE.txt` ile birlikte verilmelidir.

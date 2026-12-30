@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 
 namespace NebulaMediaManager.Core;
@@ -23,11 +24,13 @@ public static class JobRunner
         {
             var cover = job.KeepCover ? await ExtractCoverAsync(job.File, temp.FullName, ct) : null;
             var subtitles = PrepareSubtitles(job, temp.FullName);
+            (job.Speed, job.GpuProblem) = (null, "");
             try { await EncodeAsync(); }
-            catch (FfmpegException) when (JobSummary.Of(job).OnGpu)
+            catch (FfmpegException e) when (JobSummary.Of(job).OnGpu)
             {
                 // Kart bu boyutu veya 10-bit'i kabul etmeyebilir, sürücü meşgul olabilir; iş yarım kalmaz, işlemciye geçilir.
                 job.Gpu = null;
+                job.GpuProblem = GpuEncoder.Explain(string.Join('\n', e.Message.Split('\n').Skip(1)));
                 await EncodeAsync();
             }
             if (OutputName.UsesCrc(OutputName.Choose(job, name)))
@@ -42,9 +45,16 @@ public static class JobRunner
 
             async Task EncodeAsync()
             {
+                var clock = Stopwatch.StartNew();
                 await Ffmpeg.RunAsync(FfmpegCommandBuilder.Build(job, partial, cover, subtitles), job.File.Duration, progress, ct);
+                clock.Stop();
                 if (job.Target == Container.Opus && cover is not null) AudioTagger.SetCover(partial, cover);
-                await VerifyAsync(job, partial, ct);
+                var result = await VerifyAsync(job, partial, ct);
+                var encoder = FfmpegCommandBuilder.Select(job, CompatibilityChecker.Check(job.File))
+                    .FirstOrDefault(s => s.Choice.Source.Type == StreamType.Video && s.Plan.Action == StreamAction.Encode).Plan?.Codec;
+                if (encoder is not null && result.Video is { } v)
+                    job.Speed = new(DateTime.Now, job.File.Name, encoder, v.Width, v.Height, v.Fps, result.Duration.TotalSeconds, clock.Elapsed.TotalSeconds,
+                        job.Crf, job.Preset, new FileInfo(source).Length, new FileInfo(partial).Length);
             }
         }
         finally
@@ -77,7 +87,7 @@ public static class JobRunner
         return map;
     }
 
-    private static async Task VerifyAsync(Job job, string output, CancellationToken ct)
+    private static async Task<MediaFile> VerifyAsync(Job job, string output, CancellationToken ct)
     {
         var result = await MediaAnalyzer.AnalyzeAsync(output, ct);
         var expected = FfmpegCommandBuilder.Select(job, CompatibilityChecker.Check(job.File));
@@ -92,6 +102,7 @@ public static class JobRunner
         bool allMain = job.Choices.Where(c => c.Source.Type != StreamType.Subtitle).All(c => c.Selected);
         if (allMain && !job.Target.IsAudio() && result.Duration + tolerance < job.File.Duration)
             throw new FfmpegException(F($"Doğrulama başarısız: süre {job.File.Duration:g} yerine {result.Duration:g}."));
+        return result;
     }
 
     /// <summary>Dönüştürmeden, dosyayı bulunduğu klasörde düzene göre yeniden adlandırır.</summary>

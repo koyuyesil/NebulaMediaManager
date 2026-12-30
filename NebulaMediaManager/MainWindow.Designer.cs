@@ -68,7 +68,9 @@ partial class MainWindow
     private TextBlock _crfText = null!, _detected = null!;
     private Button _detect = null!, _reset = null!;
     private InfoBar _gpuInfo = null!;
-    private ToggleSwitch _useGpu = null!;
+    private ComboBox _encodeOn = null!;
+    private StackPanel _gpuStates = null!;
+    private Button _gpuRetry = null!, _gpuCopy = null!, _speedReport = null!;
     private TextBlock _gpuNone = null!;
 
     // Alt çubuk
@@ -311,15 +313,19 @@ partial class MainWindow
         _detect = new Button { Content = T("Kaynağı tespit et"), VerticalAlignment = VerticalAlignment.Bottom };
         _detected = Ui.Secondary();
         _gpuInfo = GpuInfo();
-        _useGpu = new ToggleSwitch { OnContent = T("Ekran kartıyla kodla (hızlı)"), OffContent = T("İşlemciyle kodla (yavaş, daha küçük dosya)") };
-        Ui.Labeled(_useGpu, T("Ekran kartıyla kodla"));
-        _gpuNone = Ui.Secondary(T("Bu bilgisayarın ekran kartı video kodlayamıyor; işlemci kullanılır."));
+        _encodeOn = Choice(T("Videoyu kodlayan"));
+        _gpuNone = Ui.Secondary();
+        _gpuStates = Ui.Column(8);
+        _gpuRetry = Ui.IconButton("\uE72C", T("Yeniden dene"));
+        _gpuCopy = Ui.IconButton("\uE8C8", T("Ayrıntıyı kopyala"));
+        _speedReport = Ui.IconButton("\uE9D9", T("Hız raporu"));
         _burn = Choice(T("Görüntüye gömülecek altyazı"));
         _reset = new Button { Content = T("Bu dosyanın ayarlarını sıfırla"), MinHeight = 40 };
 
         return Ui.Column(12,
             Ui.Card(Ui.Column(12, Ui.Text(T("Hedef"), "BodyStrong"), _target, _mode)),
-            Ui.Card(Ui.Column(12, Ui.Text(T("Video kodlama"), "BodyStrong"), _gpuInfo, _useGpu, _gpuNone, Ui.Column(0, _crf, _crfText), _preset, Ui.Columns(8, (_tune, 1), (_detect, 0)), _detected)),
+            Ui.Card(Ui.Column(12, Ui.Text(T("Video kodlama"), "BodyStrong"), _gpuInfo, _encodeOn, _gpuNone, Ui.Column(0, _crf, _crfText), _preset, Ui.Columns(8, (_tune, 1), (_detect, 0)), _detected)),
+            Ui.Card(Ui.Column(12, Ui.Text(T("Ekran kartları"), "BodyStrong"), _gpuStates, Ui.Row(_gpuRetry, _gpuCopy), _speedReport)),
             Ui.Card(Ui.Column(8, Ui.Text(T("Altyazıyı göm"), "BodyStrong"),
                 Ui.Secondary(T("Yalnızca yoğun efektli fansub altyazıları ve altyazı desteklemeyen oynatıcılar için. Altyazı kapatılamaz hâle gelir ve video yeniden kodlanır.")), _burn)),
             _reset);

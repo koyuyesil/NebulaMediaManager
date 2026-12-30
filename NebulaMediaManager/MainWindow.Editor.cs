@@ -72,7 +72,10 @@ public sealed partial class MainWindow
             item.Burn((_burn.SelectedItem as ComboBoxItem)?.Tag as MediaStream);
             Refresh();
         };
-        _useGpu.Toggled += (_, _) => ChangeUseGpu();
+        _encodeOn.SelectionChanged += (_, _) => ChangeEncodeOn();
+        _gpuRetry.Click += (_, _) => Run(DetectGpuAsync);
+        _gpuCopy.Click += (_, _) => CopyGpuReport();
+        _speedReport.Click += (_, _) => Run(ShowSpeedReportAsync);
         OnCheck(_clean, v => Change(i => i.Job.CleanTags = v));
         OnCheck(_id3v1, v => { if (_loading) return; _settings.WriteId3v1 = v; _settings.Save(); Change(_ => { }); });
         _tree.Changed += () => { _shown?.MarkChanged(); Refresh(); };

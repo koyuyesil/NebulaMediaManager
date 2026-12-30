@@ -46,7 +46,10 @@ Altyazıyı görüntüye gömme ayrı seçenektir (libass); yalnızca yoğun efe
 
 ## Ekran kartıyla kodlama
 - NVIDIA NVENC, Intel Quick Sync ve AMD AMF açılışta birkaç karelik gerçek bir denemeyle aranır; yalnızca çalışan kodlayıcılar kullanılır.
-- Varsa olumlu bildirim gösterilir ve kodlama varsayılan olarak kartla yapılır; Gelişmiş sekmesinden kapatılabilir.
+- Varsa olumlu bildirim gösterilir ve kodlama varsayılan olarak kartla yapılır; Gelişmiş sekmesinden Otomatik, İşlemci, NVIDIA, Intel veya AMD seçilir.
+- Aynı sekmede her kartın adı, sürücüsü ve kodlayamıyorsa nedeni yazar; ayrıntı kopyalanabilir.
+- Tam seçenekleri kabul etmeyen eski kartlar yalın seçeneklerle bir kez daha denenir.
+- Her video kodlamasının hızı (fps, süre, boyut) saklanır; Hız raporu son kayıtları gösterir ve Excel'e kopyalar.
 - Kart bir dosyayı kodlayamazsa aynı iş kendiliğinden işlemciyle yapılır ve sonuçta yazar.
 
 ## Ses metaverisi

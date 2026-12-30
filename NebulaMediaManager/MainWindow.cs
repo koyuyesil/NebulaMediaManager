@@ -161,7 +161,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 var item = new FileItem(await MediaAnalyzer.AnalyzeAsync(path));
-                item.Job.Gpu = _settings.UseGpu ? _gpu : null;
+                item.Job.Gpu = _gpu;
                 item.Changed += () => ItemChanged(item);
                 _items.Add(item);
                 FillList(Selected is { Count: > 0 } current ? current : [item]);
@@ -307,7 +307,9 @@ public sealed partial class MainWindow : Window
                     lastResult = item.TagsOnly ? await WriteTagsAsync(item, position + 1, queue.Count, cts.Token)
                         : await JobRunner.RunAsync(item.Job, OutputFolder, overwrite, new Progress<double>(Report), cts.Token, NameFormat, position + 1, queue.Count);
                     active = false;
-                    item.Finish("→ " + Path.GetFileName(lastResult) + (onGpu && item.Job.Gpu is null ? " · " + T("ekran kartı kodlayamadı, işlemci kullanıldı") : ""), true, result: lastResult);
+                    if (!item.TagsOnly && item.Job.Speed is { } measured) SaveSpeed(measured);
+                    item.Finish("→ " + Path.GetFileName(lastResult) + (onGpu && item.Job.Gpu is null ? " · " + T("ekran kartı kodlayamadı, işlemci kullanıldı") + (item.Job.GpuProblem == "" ? "" : $" ({item.Job.GpuProblem})") : "")
+                        + (!item.TagsOnly && item.Job.Speed is { } speed ? " · " + Describe.Speed(speed) : ""), true, result: lastResult);
                     ok++;
                 }
                 catch (OperationCanceledException) { active = false; item.Finish(T("İptal edildi"), false); cancelled = true; break; }

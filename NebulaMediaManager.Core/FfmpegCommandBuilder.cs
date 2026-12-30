@@ -143,7 +143,7 @@ public static class FfmpegCommandBuilder
         }
         if (format == VideoCodec.H265 && job.Target == Container.Mp4) args.AddRange([$"-tag:{spec}", "hvc1"]);
         if (filters.Count > 0) args.AddRange([$"-filter:{spec}", string.Join(',', filters)]);
-        if (GpuEncoder.Is(codec)) { args.AddRange(GpuEncoder.Arguments(spec, codec, job.Crf, job.Preset, tenBit)); return; }
+        if (GpuEncoder.Is(codec)) { args.AddRange(GpuEncoder.Arguments(spec, codec, job.Crf, job.Preset, tenBit, job.Gpu?.Basic.Contains(codec) == true)); return; }
 
         // Aynı görsel kalite için her kodlayıcının CRF ölçeği kaydırılır.
         switch (codec)

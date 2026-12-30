@@ -34,7 +34,7 @@ public sealed class LabelTests : SampleTest
     }
 }
 
-public sealed class GpuTests : SampleTest
+public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : SampleTest
 {
     private static GpuSupport Card(string suffix) => new("Test", new Dictionary<VideoCodec, string>
         { [VideoCodec.H264] = "h264" + suffix, [VideoCodec.H265] = "hevc" + suffix, [VideoCodec.Av1] = "av1" + suffix });
@@ -43,12 +43,12 @@ public sealed class GpuTests : SampleTest
     public async Task Ffmpeg_accepts_the_options(string suffix)
     {
         foreach (var encoder in new[] { "h264", "hevc", "av1" }.Concat(suffix == "_qsv" ? ["vp9"] : []).Select(c => c + suffix))
-            foreach (var preset in new[] { "veryfast", "fast", "medium", "slow", "slower" })
+            foreach (var preset in new[] { "veryfast", "fast", "medium", "slow", "slower", "yalın" })
             {
                 // Kart yoksa kodlayıcı açılmaz, ama yanlış seçenek ondan önce ayrı bir hatayla reddedilir.
                 bool tenBit = preset == "slow" && !encoder.StartsWith("h264");
                 var log = (await Ffmpeg.CaptureAsync(["-loglevel", "warning", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24", "-frames:v", "2",
-                    "-c:v:0", encoder, .. GpuEncoder.Arguments("v:0", encoder, 28, preset, tenBit), "-f", "null", "-"])).Log;
+                    "-c:v:0", encoder, .. GpuEncoder.Arguments("v:0", encoder, 28, preset, tenBit, basic: preset == "yalın"), "-f", "null", "-"])).Log;
                 Assert.DoesNotMatch("(?i)option not found|unrecognized option|unable to parse|error (setting|applying|parsing)|undefined constant|out of range|unknown encoder|has not been used|incompatible pixel", log);
             }
     }
@@ -74,13 +74,78 @@ public sealed class GpuTests : SampleTest
         Assert.Single(Directory.GetFiles(_dir));
     }
 
-    [Fact] public async Task Detection_returns_only_working_encoders()
+    [Fact] public async Task Every_vendor_gets_a_state_and_a_reason()
     {
-        var gpu = await GpuEncoder.DetectAsync();
-        if (gpu is null) return; // bu bilgisayarda video kodlayan kart yok
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv"))) { Gpu = gpu, Mode = EncodeMode.Always };
+        var found = await GpuEncoder.DetectAsync();
+        Assert.Equal(Enum.GetValues<GpuVendor>(), found.Select(s => s.Vendor));
+        foreach (var s in found)
+        {
+            output.WriteLine($"{s.Vendor}: {s.Card} · {(s.Support is null ? s.Problem : string.Join(", ", s.Support.Encoders.Values))}\n{s.Log}");
+            Assert.Equal(s.Support is null, s.Problem != "");
+        }
+    }
+
+    /// <summary>Aynı video, çalışan her teknikle aynı biçime kodlanır: hepsi DXVA uyumlu olmalı. Olmayan kart atlanır.</summary>
+    [Theory] [InlineData(VideoCodec.H264)] [InlineData(VideoCodec.H265)]
+    public async Task Every_technique_makes_the_same_kind_of_file(VideoCodec codec)
+    {
+        await Ff("-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=4", "-c:v", "mpeg4", "-q:v", "3", P("kaynak.mkv"));
+        var file = await MediaAnalyzer.AnalyzeAsync(P("kaynak.mkv"));
+        var found = await GpuEncoder.DetectAsync();
+        var results = new List<SpeedEntry>();
+        foreach (var on in Enum.GetValues<EncodeOn>().Where(o => o == EncodeOn.Processor || found.Any(s => s.Support?.Encoders.ContainsKey(codec) == true && s.Vendor == GpuEncoder.VendorOf(o))))
+        {
+            var job = new Job(file) { Target = Container.Mp4, Video = codec, Mode = EncodeMode.Always, Gpu = GpuEncoder.Pick(found, on) };
+            var o = await MediaAnalyzer.AnalyzeAsync(await JobRunner.RunAsync(job, _dir, false, name: new($"{on}")));
+            Assert.Equal(on == EncodeOn.Processor, job.Gpu is null); // kart sessizce işlemciye dönmemeli
+            Assert.Equal(Formats.FormatName(codec), o.Video!.Format);
+            Assert.Equal((1920, 1080), (o.Video.Width, o.Video.Height));
+            Assert.InRange(o.Duration.TotalSeconds, 3.8, 4.2);
+            Assert.Equal(codec == VideoCodec.H264, CompatibilityChecker.Check(o).Dxva);
+            Assert.Equal(on == EncodeOn.Processor, !GpuEncoder.Is(job.Speed!.Encoder));
+            Assert.True(job.Speed.Seconds > 0 && job.Speed.OutputBytes > 0);
+            results.Add(job.Speed);
+        }
+        output.WriteLine(SpeedLog.Table(results));
+    }
+
+    [Fact] public async Task Copied_video_has_no_speed()
+    {
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv"))) { Target = Container.Mp4 };
         await JobRunner.RunAsync(job, _dir, false);
-        Assert.NotNull(job.Gpu);
+        Assert.Null(job.Speed);
+    }
+
+    [Fact] public void Chosen_card_is_used()
+    {
+        static GpuSupport Of(string name, string suffix, params VideoCodec[] codecs) =>
+            new(name, codecs.ToDictionary(c => c, c => (c == VideoCodec.H264 ? "h264" : c == VideoCodec.H265 ? "hevc" : "av1") + suffix));
+        GpuStatus[] found = [new(GpuVendor.Nvidia, null, Of("N", "_nvenc", VideoCodec.H264)),
+            new(GpuVendor.Intel, null, Of("I", "_qsv", VideoCodec.H264, VideoCodec.H265)), new(GpuVendor.Amd, null, null, "yok")];
+        var auto = GpuEncoder.Pick(found, EncodeOn.Auto)!;
+        Assert.Equal(("N + I", "h264_nvenc", "hevc_qsv"), (auto.Name, auto.Encoders[VideoCodec.H264], auto.Encoders[VideoCodec.H265]));
+        Assert.Equal("h264_qsv", GpuEncoder.Pick(found, EncodeOn.Intel)!.Encoders[VideoCodec.H264]);
+        Assert.Null(GpuEncoder.Pick(found, EncodeOn.Amd)); Assert.Null(GpuEncoder.Pick(found, EncodeOn.Processor));
+    }
+
+    [Theory]
+    [InlineData("[h264_nvenc @ 01] Driver does not support the required nvenc API version. Required: 13.0 Found: 12.1\n[h264_nvenc @ 01] The minimum required Nvidia driver for nvenc is 570.0 or newer", "sürücü eski; en az 570.0 gerekli")]
+    [InlineData("[h264_nvenc @ 01] Cannot load nvcuda.dll", "sürücü eksik ya da kart video kodlamak için çok eski")]
+    [InlineData("[h264_nvenc @ 01] No capable devices found", "kart video kodlamayı desteklemiyor")]
+    [InlineData("[vost#0:0/h264_qsv @ 02] [enc:h264_qsv @ 03] Genel\n[h264_qsv @ 01] Asıl neden", "Asıl neden")]
+    public void Reason_is_readable(string log, string expected) => Assert.Equal(expected, GpuEncoder.Explain(log));
+
+    [Fact] public void Nvidia_driver_is_written_as_on_its_site()
+    {
+        Assert.Equal("572.83", GraphicsCards.DriverText(GpuVendor.Nvidia, 32L << 48 | 15L << 16 | 7283));
+        Assert.Equal("31.0.101.2111", GraphicsCards.DriverText(GpuVendor.Intel, 31L << 48 | 101L << 16 | 2111));
+    }
+
+    [Fact] public void Old_switch_still_means_processor()
+    {
+        Assert.Equal(EncodeOn.Processor, JsonSerializer.Deserialize<Settings>("""{"UseGpu":false}""")!.EncodeOn);
+        Assert.Equal(EncodeOn.Auto, JsonSerializer.Deserialize<Settings>("""{"UseGpu":true}""")!.EncodeOn);
+        Assert.DoesNotContain("UseGpu", JsonSerializer.Serialize(new Settings()));
     }
 }
 

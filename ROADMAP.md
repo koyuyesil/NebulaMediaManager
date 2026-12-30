@@ -46,6 +46,8 @@
 ## Aşama 9 – Etiketler, ekran kartı ve diller
 - [x] "Evrensel uyumlu" durumu, DXVA ve Web etiketleri
 - [x] Ekran kartıyla kodlama (NVENC, Quick Sync, AMF) ve işlemciye geri dönüş
+- [x] Kart durumu ve nedeni, kart seçimi, hız raporu
+- [x] Aynı videoyu her teknikle kodlayıp karşılaştıran test (olmayan kart atlanır)
 - [ ] Ekran kartı kodlamasının gerçek NVIDIA, Intel ve AMD kartlarında denenmesi
 - [x] Türkçe ve İngilizce arayüz
 - [x] Renkli görünüm, kaydırmalı tema düğmesi

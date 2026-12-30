@@ -26,14 +26,16 @@ public sealed class Settings
     public AppTheme Theme { get; set; }
     /// <summary>İki harfli dil kodu; boşsa Windows'un dili.</summary>
     public string Language { get; set; } = "";
-    /// <summary>Kart destekliyorsa video ekran kartıyla kodlanır.</summary>
-    public bool UseGpu { get; set; } = true;
+    public EncodeOn EncodeOn { get; set; }
+    /// <summary>Önceki sürümün aç/kapa ayarı; yalnızca okunur.</summary>
+    public bool UseGpu { set { if (!value) EncodeOn = EncodeOn.Processor; } }
     /// <summary>Pencere kapatılınca uygulama tepside çalışmayı sürdürür.</summary>
     public bool CloseToTray { get; set; } = true;
 
     /// <summary>NEBULA_DATA ortam değişkeni testlerin kullanıcı ayarlarına dokunmamasını sağlar.</summary>
-    private static string FilePath => Path.Combine(Environment.GetEnvironmentVariable("NEBULA_DATA") ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager"), "settings.json");
+    internal static string Folder => Environment.GetEnvironmentVariable("NEBULA_DATA") ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NebulaMediaManager");
+    private static string FilePath => Path.Combine(Folder, "settings.json");
 
     // Seçenekler adıyla saklanır; ileride araya yenisi eklenince kayıtlı biçimler bozulmaz.
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
