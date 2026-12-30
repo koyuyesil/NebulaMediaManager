@@ -15,12 +15,6 @@
   <ItemGroup>
     <Using Include="NebulaMediaManager.Core.Loc" Static="true" />
     <None Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\licenses\*.txt" LinkBase="licenses" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="..\tools\ffmpeg\ffmpeg.exe" Link="ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\tools\ffmpeg\LICENSE" Link="ffmpeg-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-  <Target Name="CheckFfmpeg" BeforeTargets="BeforeBuild" Condition="!Exists('..\tools\ffmpeg\ffmpeg.exe')">
-    <Error Text="ffmpeg.exe yok. Önce tools\get-ffmpeg.ps1 çalıştırın." />
-  </Target>
 </Project>

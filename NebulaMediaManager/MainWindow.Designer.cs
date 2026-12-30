@@ -18,7 +18,7 @@ partial class MainWindow
     private Grid _root = null!, _work = null!, _editor = null!;
     private TitleBar _titleBar = null!;
     private ThemeSwitch _theme = null!;
-    private Button _settingsButton = null!;
+    private Button _about = null!, _settingsButton = null!;
 
     // Boş ekran
     private Grid _empty = null!;
@@ -117,13 +117,17 @@ partial class MainWindow
 
     private void InitializeTitleBar()
     {
-        _theme = new ThemeSwitch(labels: false) { Width = 128 };
+        _theme = new ThemeSwitch(labels: false) { Width = 120, Height = 32 };
+        _about = Ui.Labeled(new Button { Content = Ui.Icon("\uE946"), Style = SubtleButton() }, T("Hakkında ve lisanslar"));
         _settingsButton = Ui.Labeled(new Button { Content = Ui.Icon("\uE713"), Style = SubtleButton() }, T("Ayarlar (Ctrl+,)"));
+        var buttons = Ui.Row(_theme, _about, _settingsButton);
+        buttons.Spacing = 4;
+        buttons.VerticalAlignment = VerticalAlignment.Center;
         _titleBar = new TitleBar
         {
             Title = "Nebula Media Manager",
             IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico"))) },
-            RightHeader = Ui.Row(_theme, _settingsButton),
+            RightHeader = buttons,
         };
     }
 

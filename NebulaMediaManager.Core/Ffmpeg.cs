@@ -8,10 +8,13 @@ public sealed class FfmpegException(string message) : Exception(message);
 
 public static class Ffmpeg
 {
-    public static string ExePath { get; set; } = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+    /// <summary>Programın yanındaki kopya önceliklidir (testler, taşınabilir kullanım); yoksa uygulamanın indirdiği.</summary>
+    public static string ExePath => Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe") is var local && File.Exists(local)
+        ? local : Path.Combine(FfmpegInstaller.Folder, "ffmpeg.exe");
 
     private static Process Start(IEnumerable<string> args)
     {
+        if (!FfmpegInstaller.IsInstalled) throw new FfmpegException(T("FFmpeg kurulu değil."));
         var info = new ProcessStartInfo(ExePath)
         {
             UseShellExecute = false,

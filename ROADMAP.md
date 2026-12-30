@@ -51,6 +51,8 @@
 - [ ] Ekran kartı kodlamasının gerçek NVIDIA, Intel ve AMD kartlarında denenmesi
 - [x] Türkçe ve İngilizce arayüz
 - [x] Renkli görünüm, kaydırmalı tema düğmesi
+- [x] Hakkında penceresi ve lisanslar, FFmpeg'in ilk açılışta uygulama içinden indirilmesi
+- [x] Her türe ayrı, adı içeriğini söyleyen 1080p örnekler
 
 ## Kilometre taşı (karar verilmedi) – Web siteleri için kodlama API'si
 Eklenip eklenmeyeceği belli değil. Hedef: aynı Windows bilgisayardaki PHP sitelerine yüklenen videoları

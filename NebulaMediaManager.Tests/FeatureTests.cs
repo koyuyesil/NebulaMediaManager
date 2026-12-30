@@ -9,10 +9,12 @@ namespace NebulaMediaManager.Tests;
 public sealed class LabelTests : SampleTest
 {
     [Theory]
-    [InlineData("video.mp4", true, true)] [InlineData("video.m4v", true, true)]
-    [InlineData("video.mkv", true, false)] [InlineData("video.mov", true, false)] // aynı video, tarayıcının açmadığı taşıyıcı
-    [InlineData("video.webm", false, true)] [InlineData("10bit-altyazili.mkv", false, false)] [InlineData("video.avi", false, false)]
-    [InlineData("ses.mp3", false, true)] [InlineData("ses.m4a", false, true)] [InlineData("ses.opus", false, true)] [InlineData("ses.mka", false, false)]
+    [InlineData("h264-8bit-aac-1080p.mp4", true, true)] [InlineData("h264-8bit-aac-1080p.m4v", true, true)]
+    [InlineData("h264-8bit-aac-1080p.mkv", true, false)] [InlineData("h264-8bit-aac-1080p.mov", true, false)] // aynı video, tarayıcının açmadığı taşıyıcı
+    [InlineData("vp9-opus-1080p.webm", false, true)] [InlineData("h264-10bit-iki-ses-iki-altyazi-1080p.mkv", false, false)] [InlineData("mpeg4-mp3-1080p.avi", false, false)]
+    [InlineData("ses-mp3.mp3", false, true)] [InlineData("ses-aac.m4a", false, true)] [InlineData("ses-opus.opus", false, true)] [InlineData("ses-ac3.mka", false, false)]
+    [InlineData("h265-8bit-aac-1080p.mp4", false, false)] [InlineData("h265-10bit-hdr-aac-1080p.mkv", false, false)] [InlineData("av1-opus-1080p.mp4", false, true)]
+    [InlineData("h264-yanlis-level-1080p.mp4", false, true)] [InlineData("h264-4k-2160p.mp4", false, true)] [InlineData("h264-taramali-1080i.ts", true, false)]
     public async Task Dxva_and_web(string name, bool dxva, bool web)
     {
         var c = CompatibilityChecker.Check(await MediaAnalyzer.AnalyzeAsync(Sample(name)));
@@ -55,12 +57,12 @@ public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : Samp
 
     [Fact] public async Task Card_is_used_only_for_what_it_supports()
     {
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv"))) { Gpu = Card("_nvenc"), Mode = EncodeMode.OnlyIfContainerRequires };
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("h264-8bit-aac-1080p.mkv"))) { Gpu = Card("_nvenc"), Mode = EncodeMode.OnlyIfContainerRequires };
         Assert.False(JobSummary.Of(job).OnGpu); // kopyalanan video için gerekmez
         job.Mode = EncodeMode.Always;
         Assert.True(JobSummary.Of(job).OnGpu);
         Assert.Contains("h264_nvenc", FfmpegCommandBuilder.Build(job, "a.mp4"));
-        Assert.Equal("video [180p H.264 8bit]", OutputName.Build(job, new("{ad} [{res} {video} {bit}]")));
+        Assert.Equal("h264-8bit-aac-1080p [1080p H.264 8bit]", OutputName.Build(job, new("{ad} [{res} {video} {bit}]")));
         job.Target = Container.WebM;
         Assert.False(JobSummary.Of(job).OnGpu); // bu kart VP9 kodlamaz
         Assert.Contains("libvpx-vp9", FfmpegCommandBuilder.Build(job, "a.webm"));
@@ -68,7 +70,7 @@ public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : Samp
 
     [Fact] public async Task Falls_back_to_the_processor()
     {
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv"))) { Gpu = Card("_olmayan_nvenc"), Mode = EncodeMode.Always };
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("h264-8bit-aac-1080p.mkv"))) { Gpu = Card("_olmayan_nvenc"), Mode = EncodeMode.Always };
         var o = await MediaAnalyzer.AnalyzeAsync(await JobRunner.RunAsync(job, _dir, false));
         Assert.Equal("AVC", o.Video!.Format); Assert.Null(job.Gpu);
         Assert.Single(Directory.GetFiles(_dir));
@@ -89,8 +91,7 @@ public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : Samp
     [Theory] [InlineData(VideoCodec.H264)] [InlineData(VideoCodec.H265)]
     public async Task Every_technique_makes_the_same_kind_of_file(VideoCodec codec)
     {
-        await Ff("-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=4", "-c:v", "mpeg4", "-q:v", "3", P("kaynak.mkv"));
-        var file = await MediaAnalyzer.AnalyzeAsync(P("kaynak.mkv"));
+        var file = await MediaAnalyzer.AnalyzeAsync(Sample("karsilastirma-kaynak-mpeg4-1080p.mkv"));
         var found = await GpuEncoder.DetectAsync();
         var results = new List<SpeedEntry>();
         foreach (var on in Enum.GetValues<EncodeOn>().Where(o => o == EncodeOn.Processor || found.Any(s => s.Support?.Encoders.ContainsKey(codec) == true && s.Vendor == GpuEncoder.VendorOf(o))))
@@ -111,7 +112,7 @@ public sealed class GpuTests(Xunit.Abstractions.ITestOutputHelper output) : Samp
 
     [Fact] public async Task Copied_video_has_no_speed()
     {
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv"))) { Target = Container.Mp4 };
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("h264-8bit-aac-1080p.mkv"))) { Target = Container.Mp4 };
         await JobRunner.RunAsync(job, _dir, false);
         Assert.Null(job.Speed);
     }

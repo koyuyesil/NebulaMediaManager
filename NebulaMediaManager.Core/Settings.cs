@@ -23,6 +23,8 @@ public sealed class Settings
     public bool RenameTagged { get; set; }
     public List<CustomFormat> CustomFormats { get; set; } = [];
 
+    /// <summary>Lisanslar ilk açılışta bir kez gösterilir.</summary>
+    public bool LicensesShown { get; set; }
     public AppTheme Theme { get; set; }
     /// <summary>İki harfli dil kodu; boşsa Windows'un dili.</summary>
     public string Language { get; set; } = "";

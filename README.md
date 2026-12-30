@@ -31,13 +31,13 @@ Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md) d
 Windows 11 ve .NET 10 SDK (veya üstü) gerekir.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\get-ffmpeg.ps1   # bir kez
 dotnet build NebulaMediaManager
+powershell -ExecutionPolicy Bypass -File tools\get-ffmpeg.ps1   # yalnızca testler için, bir kez
 dotnet test NebulaMediaManager.Tests
 dotnet publish NebulaMediaManager -c Release -o publish
 ```
 
-Visual Studio 2026 için `get-ffmpeg.ps1` bir kez çalıştırıldıktan sonra `NebulaMediaManager.slnx` açılıp F5'e basılır.
+Visual Studio 2026'da `NebulaMediaManager.slnx` açılıp F5'e basılır.
 Görünüm `*.Designer.cs` dosyalarındadır. WinUI 3'ün sürükle-bırak tasarımcısı yoktur; bu dosyalar elle düzenlenir.
 Uygulama F5 ile (veya `dotnet watch --project NebulaMediaManager` ile) açıkken Designer dosyasını değiştirip Hot Reload
 uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
@@ -46,7 +46,8 @@ uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 - `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar, dil dosyaları (`lang`)
 - `NebulaMediaManager`: WinUI 3 arayüzü (saf C#)
 - `NebulaMediaManager.Tests`: kural ve uçtan uca testler
-- `samples`: her uzantı için küçük deneme dosyası
+- `samples`: her uzantı ve durum için 1080p veya üstü örnek dosya ([liste](samples/README.md))
+- `licenses`: kullanılan yazılımların lisans metinleri
 
 Yeni bir dil eklemek için `NebulaMediaManager.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
 
@@ -57,5 +58,7 @@ dotnet test NebulaMediaManager.Tests --filter "FullyQualifiedName~Every_techniqu
 ```
 
 ## Lisans notu
-`ffmpeg.exe` GPL lisanslı ayrı bir programdır; dağıtımda `ffmpeg-LICENSE.txt` ile birlikte verilmelidir.
+Kullanılan yazılımlar ve lisansları uygulamada **Hakkında** penceresinde ve ilk açılışta gösterilir; metinleri `licenses` klasöründedir.
+FFmpeg (GPL 3.0) ayrı bir programdır ve programla birlikte dağıtılmaz: ilk açılışta onayla indirilir (72 MB), SHA256 ile doğrulanır
+ve `%LOCALAPPDATA%\NebulaMediaManager\ffmpeg` klasörüne konur.
 Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.

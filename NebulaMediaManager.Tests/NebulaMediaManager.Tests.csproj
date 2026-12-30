@@ -14,5 +14,10 @@
     <ProjectReference Include="..\NebulaMediaManager.Core\NebulaMediaManager.Core.csproj" />
     <Content Include="..\samples\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
+    <!-- Uygulama ffmpeg'i kendisi indirir; testler sabit kopyayı kullanır. -->
+    <None Include="..\tools\ffmpeg\ffmpeg.exe" Link="ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Target Name="CheckFfmpeg" BeforeTargets="BeforeBuild" Condition="!Exists('..\tools\ffmpeg\ffmpeg.exe')">
+    <Error Text="Testler için ffmpeg.exe yok. Önce tools\get-ffmpeg.ps1 çalıştırın." />
+  </Target>
 </Project>

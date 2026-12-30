@@ -28,12 +28,19 @@ public sealed partial class MainWindow : Window
         Title = "Nebula Media Manager";
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
+        // Küçült, büyüt ve kapat düğmeleri de çubuk kadar yüksek olur; yanlarındaki düğmelerle aynı hizada durur.
+        AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         Use(_settings.Language);
         InitializeShell();
         BuildView();
         HotReload.Updated += () => DispatcherQueue.TryEnqueue(BuildView);
-        Run(DetectGpuAsync);
-        if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
+        // Pencere içi iletişim kutusu ancak görünüm yüklenince açılabilir.
+        _root.Loaded += Start;
+        void Start(object sender, RoutedEventArgs e)
+        {
+            ((FrameworkElement)sender).Loaded -= Start;
+            Run(() => StartAsync(startupFiles));
+        }
     }
 
     /// <summary>Görünümü kurar. Hot Reload sonrasında dosyalar ve seçim korunarak yeniden çağrılır.</summary>
@@ -62,6 +69,7 @@ public sealed partial class MainWindow : Window
         _cancel.Click += (_, _) => _cts?.Cancel();
         _output.Click += (_, _) => Run(ShowOutputAsync);
         _naming.SelectionChanged += (_, _) => { if (!_fillingNames) DispatcherQueue.TryEnqueue(ChangeNaming); };
+        _about.Click += (_, _) => Run(ShowAboutAsync);
         _settingsButton.Click += (_, _) => Run(ShowSettingsAsync);
         _recommendAll.Click += (_, _) => RecommendAll();
         _multiSelect.Click += (_, _) => ShowCheckBoxes(_multiSelect.IsChecked == true);
@@ -154,8 +162,13 @@ public sealed partial class MainWindow : Window
 
     private async Task AddAsync(IEnumerable<string> paths)
     {
+        var files = paths.ToList();
+        if (files.Count == 0) return;
+        // Dosyanın akışlarını tanımak için de FFmpeg gerekir.
+        if (!FfmpegInstaller.IsInstalled) await ShowWelcomeAsync();
+        if (!FfmpegInstaller.IsInstalled) { Show(T("Dosya eklemek için FFmpeg gerekir. Yeniden dosya eklersen indirme penceresi açılır."), InfoBarSeverity.Warning); return; }
         var errors = new List<string>();
-        foreach (var path in paths.ToList())
+        foreach (var path in files)
         {
             if (_items.Any(i => i.Job.File.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
             try
@@ -175,7 +188,7 @@ public sealed partial class MainWindow : Window
     private async Task LoadThumbnailAsync(FileItem item)
     {
         try { item.Thumbnail = await Thumbnails.CreateAsync(item.Job.File); }
-        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { return; } // simge görünür kalır
+        catch (Exception e) when (e is IOException or FfmpegException or System.ComponentModel.Win32Exception) { return; } // simge görünür kalır
         CardOf(item)?.Refresh();
     }
 

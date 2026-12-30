@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NebulaMediaManager.Core;
 
 namespace NebulaMediaManager.Tests;
@@ -9,11 +10,11 @@ public abstract class SampleTest : MediaTest
 
     protected async Task ConvertAll(Container target)
     {
-        foreach (var path in Directory.GetFiles(Sample("")).Where(f => Formats.Extensions.Contains(Path.GetExtension(f))))
+        foreach (var path in Directory.GetFiles(Sample("")).Where(f => Formats.Extensions.Contains(Path.GetExtension(f)) && !Path.GetFileName(f).StartsWith("karsilastirma-")))
         {
             var file = await MediaAnalyzer.AnalyzeAsync(path);
             if (file.Video is null && !target.IsAudio()) continue;
-            var output = await JobRunner.RunAsync(new Job(file) { Target = target }, _dir, false, name: new("{format} {ad} {ses}"));
+            var output = await JobRunner.RunAsync(new Job(file) { Target = target, MaxHeight = target == Container.WebM ? 180 : 0 }, _dir, false, name: new("{format} {ad} {ses}"));
             var o = await MediaAnalyzer.AnalyzeAsync(output);
             Assert.Equal(target.IsAudio(), o.Video is null);
             if (target.IsAudio()) Assert.Equal(target switch { Container.M4a => "AAC", Container.Mp3 => "MP3", _ => "Opus" }, Assert.Single(o.Streams).Format);
@@ -24,6 +25,21 @@ public abstract class SampleTest : MediaTest
 
 public sealed class SampleVideoTests : SampleTest
 {
+    [Fact] public async Task Samples_are_at_least_1080p_and_say_what_they_are()
+    {
+        foreach (var path in Directory.GetFiles(Sample("")).Where(f => Formats.Extensions.Contains(Path.GetExtension(f))))
+        {
+            if ((await MediaAnalyzer.AnalyzeAsync(path)).Video is not { } v) continue;
+            var name = Path.GetFileName(path);
+            if (!Regex.IsMatch(name, "^(h26|vp9|av1|mpeg|wmv|karsilastirma)")) continue; // klasöre konmuş başka dosyalar
+            Assert.True(v.Height >= 1080, name);
+            Assert.Contains($"{v.Height}{(v.Interlaced ? "i" : "p")}", name);
+            var format = v.Format switch { "AVC" => "h264", "HEVC" => "h265", "VP9" => "vp9", "AV1" => "av1", "MPEG-4 Visual" => "mpeg4", "MPEG Video" => "mpeg2", _ => "wmv2" };
+            Assert.Contains(format, name);
+            if (name.Contains("hdr")) Assert.True(v.Hdr);
+        }
+    }
+
     [Fact] public void Every_supported_extension_has_a_sample() => Assert.Empty(
         Formats.Extensions.Except(Directory.GetFiles(Sample("")).Select(Path.GetExtension)));
 
@@ -64,10 +80,10 @@ public sealed class NamingTests : SampleTest
     public async Task Crc_in_name_matches_the_file()
     {
         // Etiketi olmayan dosya yedek düzeni kullanır.
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("video.mkv")));
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("h264-8bit-aac-1080p.mkv")));
         job.Tags.Clear();
         var path = await JobRunner.RunAsync(job, _dir, false, name: new("{sanatçı} - {başlık}", "{ad} - {sıra} [{res} {vcodec} {acodec}] [{crc}]"), number: 7, total: 120);
-        Assert.Equal($"video - 007 [180p H.264 AAC] [{await OutputName.Crc32Async(path)}].mp4", Path.GetFileName(path));
+        Assert.Equal($"h264-8bit-aac-1080p - 007 [1080p H.264 AAC] [{await OutputName.Crc32Async(path)}].mp4", Path.GetFileName(path));
         File.WriteAllText(P("c.txt"), "123456789");
         Assert.Equal("CBF43926", await OutputName.Crc32Async(P("c.txt"))); // CRC-32 standart denetim değeri
     }
@@ -75,7 +91,7 @@ public sealed class NamingTests : SampleTest
     [Fact]
     public async Task Renames_audio_in_place_without_touching_other_files()
     {
-        File.Copy(Sample("ses.mp3"), P("a.mp3"));
+        File.Copy(Sample("ses-mp3.mp3"), P("a.mp3"));
         File.WriteAllText(P("Nebula - Deneme.mp3"), "dokunma");
         var before = File.ReadAllBytes(P("a.mp3"));
         var path = await JobRunner.RenameAsync(new Job(await MediaAnalyzer.AnalyzeAsync(P("a.mp3"))), new("%artist% - %title%"), 1, 1);
@@ -95,7 +111,7 @@ public sealed class CustomFormatTests : SampleTest
     [InlineData(Container.Mp4, VideoCodec.H264, AudioCodec.Opus, "AVC", "Opus")]
     public async Task Codecs_and_size(Container target, VideoCodec video, AudioCodec audio, string videoFormat, string audioFormat)
     {
-        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("10bit-altyazili.mkv")));
+        var job = new Job(await MediaAnalyzer.AnalyzeAsync(Sample("h264-10bit-iki-ses-iki-altyazi-1080p.mkv")));
         new CustomFormat { Name = "x", Target = target, Video = video, Audio = audio, MaxHeight = 120, AudioKbps = 96, Preset = "veryfast" }.Apply(job);
         var o = await MediaAnalyzer.AnalyzeAsync(await JobRunner.RunAsync(job, _dir, false));
         Assert.Equal(videoFormat, o.Video!.Format); Assert.Equal(120, o.Video.Height);
