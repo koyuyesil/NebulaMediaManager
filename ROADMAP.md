@@ -56,7 +56,7 @@
 
 ## Kilometre taşı (karar verilmedi) – Web siteleri için kodlama API'si
 Eklenip eklenmeyeceği belli değil. Hedef: aynı Windows bilgisayardaki PHP sitelerine yüklenen videoları
-paralel kodlayıp tek biçime (WebM: VP9 + Opus) çeviren, `Core`'u kullanan ayrı bir servis (`NebulaMediaManager.Server`).
+paralel kodlayıp tek biçime (WebM: VP9 + Opus) çeviren, `Core`'u kullanan ayrı bir servis (`NebulaFastVideoEncoder.Server`).
 
 Akış: PHP dosyayı `move_uploaded_file()` ile `inbox` klasörüne taşır (tmp dosyası istek bitince silinir) →
 `POST /v1/jobs` → SQLite kuyruk → paralel işçiler → çıktı klasörü ve siteye imzalı webhook.

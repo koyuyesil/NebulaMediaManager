@@ -1,4 +1,4 @@
-# Nebula Media Manager – Plan
+# Nebula Fast Video Encoder – Plan
 
 ## Amaç
 Medya dosyalarının metaverisini toplu düzenlemek, gereksiz akışları kaldırmak ve **mümkün olduğunca yeniden
@@ -81,10 +81,10 @@ veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 
 ## Diller
 - Türkçe ve İngilizce. Varsayılan Windows'un dilidir, Ayarlar'dan değişir ve yeniden başlatma gerektirmez.
-- Kodda Türkçe metin `T("...")` ve `F($"...")` ile yazılır; çevirisi `NebulaMediaManager.Core/lang/en.json` içindedir.
+- Kodda Türkçe metin `T("...")` ve `F($"...")` ile yazılır; çevirisi `NebulaFastVideoEncoder.Core/lang/en.json` içindedir.
 - Yeni dil için `lang` klasörüne `de.json` gibi bir dosya eklemek yeterlidir. Eksik çeviriyi testler yakalar.
 
 ## Güvenlik
 - Varsayılan olarak yeni dosya yazılır. "Üzerine yaz" önce geçici dosya üretip doğrular.
 - Çevrimiçi eşleşmeler kullanıcı onayı olmadan yazılmaz.
-- API anahtarları repoya değil `%LOCALAPPDATA%\NebulaMediaManager\settings.json` dosyasına yazılır.
+- API anahtarları repoya değil `%LOCALAPPDATA%\NebulaFastVideoEncoder\settings.json` dosyasına yazılır.

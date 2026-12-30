@@ -1,0 +1,24 @@
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/Belgeler/">
+    <File Path="BUILDINFO.md" />
+    <File Path="Directory.Build.targets" />
+    <File Path="PLAN.md" />
+    <File Path="README.md" />
+    <File Path="ROADMAP.md" />
+    <File Path="tools/get-ffmpeg.ps1" />
+  </Folder>
+  <Project Path="NebulaFastVideoEncoder/NebulaFastVideoEncoder.csproj" DefaultStartup="true">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="NebulaFastVideoEncoder.Core/NebulaFastVideoEncoder.Core.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="NebulaFastVideoEncoder.Tests/NebulaFastVideoEncoder.Tests.csproj">
+    <Platform Project="x64" />
+  </Project>
+</Solution>

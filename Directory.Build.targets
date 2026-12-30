@@ -8,7 +8,7 @@
     <!-- SDK boş değerlere derleme adını yazar; o durumda kendi değerlerimiz geçerlidir. -->
     <Company Condition="'$(Company)' == '' Or '$(Company)' == '$(AssemblyName)'">KoyuMavi Teknoloji</Company>
     <Website Condition="'$(Website)' == ''">aerospace.tr</Website>
-    <!-- NebulaMediaManager -> Nebula Media Manager; başka bir ad için .csproj içine Product yazılır. -->
+    <!-- NebulaFastVideoEncoder -> Nebula Fast Video Encoder; başka bir ad için .csproj içine Product yazılır. -->
     <Product Condition="'$(Product)' == '' Or '$(Product)' == '$(AssemblyName)'">$([System.Text.RegularExpressions.Regex]::Replace('$(AssemblyName)', '(?%3C=[\p{Ll}\d])(?=\p{Lu})|[._-]+', ' '))</Product>
     <BuildInfoNamespace Condition="'$(BuildInfoNamespace)' == ''">$(RootNamespace)</BuildInfoNamespace>
     <!-- Proje adında tire gibi C#'ta geçersiz karakter varsa alt çizgi olur. -->
@@ -17,7 +17,7 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
-  <Target Name="GenerateBuildInfo" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;BeforeCompile;CoreCompile" Condition="'$(MSBuildProjectExtension)' == '.csproj' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe')">
+  <Target Name="GenerateBuildInfo" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;MarkupCompilePass1;XamlPreCompile;BeforeCompile;CoreCompile" Condition="'$(MSBuildProjectExtension)' == '.csproj' And ('$(OutputType)' == 'Exe' Or '$(OutputType)' == 'WinExe' Or '$(AndroidApplication)' == 'true')">
     <!-- git yoksa veya klasör depo değilse derleme durmaz: numara 0, commit boş kalır. -->
     <Exec Command="git rev-list --count HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="_BuildInfoCount" />

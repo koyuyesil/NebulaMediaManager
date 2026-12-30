@@ -1,4 +1,4 @@
-# Nebula Media Manager
+# Nebula Fast Video Encoder
 
 Windows için medya düzenleyici. Dosyaları mümkün olduğunca **yeniden kodlamadan** düzeltir: taşıyıcı değiştirir, akış seçer,
 etiketleri toplu düzenler ve videonun nerede oynayacağını söyler.
@@ -25,40 +25,41 @@ etiketleri toplu düzenler ve videonun nerede oynayacağını söyler.
 Ekran kartıyla kodlama henüz her marka kartta denenmedi. Kartın görünmüyorsa Gelişmiş sekmesindeki **Ekran kartları** bölümü
 nedenini yazar; **Ayrıntıyı kopyala** ile alınan metin sorun bildirmek için yeterlidir.
 
-Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md) dosyasındadır.
+Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md), Nebula uygulamalarının ortak görünümü
+[docs/DESIGN.md](docs/DESIGN.md) dosyasındadır.
 
 ## Derleme
 Windows 11 ve .NET 10 SDK (veya üstü) gerekir.
 
 ```powershell
-dotnet build NebulaMediaManager
+dotnet build NebulaFastVideoEncoder
 powershell -ExecutionPolicy Bypass -File tools\get-ffmpeg.ps1   # yalnızca testler için, bir kez
-dotnet test NebulaMediaManager.Tests
-dotnet publish NebulaMediaManager -c Release -o publish
+dotnet test NebulaFastVideoEncoder.Tests
+dotnet publish NebulaFastVideoEncoder -c Release -o publish
 ```
 
-Visual Studio 2026'da `NebulaMediaManager.slnx` açılıp F5'e basılır.
+Visual Studio 2026'da `NebulaFastVideoEncoder.slnx` açılıp F5'e basılır.
 Görünüm `*.Designer.cs` dosyalarındadır. WinUI 3'ün sürükle-bırak tasarımcısı yoktur; bu dosyalar elle düzenlenir.
-Uygulama F5 ile (veya `dotnet watch --project NebulaMediaManager` ile) açıkken Designer dosyasını değiştirip Hot Reload
+Uygulama F5 ile (veya `dotnet watch --project NebulaFastVideoEncoder` ile) açıkken Designer dosyasını değiştirip Hot Reload
 uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 
 ## Projeler
-- `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar, dil dosyaları (`lang`)
-- `NebulaMediaManager`: WinUI 3 arayüzü (saf C#)
-- `NebulaMediaManager.Tests`: kural ve uçtan uca testler
+- `NebulaFastVideoEncoder.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar, dil dosyaları (`lang`)
+- `NebulaFastVideoEncoder`: WinUI 3 arayüzü (saf C#)
+- `NebulaFastVideoEncoder.Tests`: kural ve uçtan uca testler
 - `samples`: her uzantı ve durum için 1080p veya üstü örnek dosya ([liste](samples/README.md))
 - `licenses`: kullanılan yazılımların lisans metinleri
 
-Yeni bir dil eklemek için `NebulaMediaManager.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
+Yeni bir dil eklemek için `NebulaFastVideoEncoder.Core/lang/en.json` kopyalanıp çevrilir; uygulama dosyayı kendisi bulur.
 
 Kartları aynı videoyla karşılaştıran testin ölçümlerini görmek için:
 
 ```powershell
-dotnet test NebulaMediaManager.Tests --filter "FullyQualifiedName~Every_technique" --logger "console;verbosity=detailed"
+dotnet test NebulaFastVideoEncoder.Tests --filter "FullyQualifiedName~Every_technique" --logger "console;verbosity=detailed"
 ```
 
 ## Lisans notu
 Kullanılan yazılımlar ve lisansları uygulamada **Hakkında** penceresinde ve ilk açılışta gösterilir; metinleri `licenses` klasöründedir.
 FFmpeg (GPL 3.0) ayrı bir programdır ve programla birlikte dağıtılmaz: ilk açılışta onayla indirilir (72 MB), SHA256 ile doğrulanır
-ve `%LOCALAPPDATA%\NebulaMediaManager\ffmpeg` klasörüne konur.
+ve `%LOCALAPPDATA%\NebulaFastVideoEncoder\ffmpeg` klasörüne konur.
 Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
