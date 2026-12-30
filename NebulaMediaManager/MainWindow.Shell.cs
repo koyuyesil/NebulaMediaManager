@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         AppWindow.SetIcon(icon);
         _trayPanel = new TrayPanel(ShowWindow, () => { ShowWindow(); Run(PickFilesAsync); }, StartProcessing, () => _cts?.Cancel(),
             SetTheme, () => { ShowWindow(); Run(ShowSettingsAsync); }, () => Run(ExitAsync));
-        _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), icon, Title, () => _trayPanel.Toggle(_tray.Bounds));
+        _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), icon, BuildInfo.Product, () => _trayPanel.Toggle(_tray.Bounds));
         UpdateTray(T("Hazır"), null);
         double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     private void UpdateTray(string status, double? progress)
     {
         _trayPanel.Update(status, progress);
-        _tray.SetTip($"{Title}\n{status}");
+        _tray.SetTip($"{BuildInfo.Product}\n{status}");
     }
 
     private void SetLanguage(string language)

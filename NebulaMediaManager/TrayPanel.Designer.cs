@@ -46,7 +46,7 @@ partial class TrayPanel
                     Spacing = 2,
                     Children =
                     {
-                        new TextBlock { Text = "Nebula Media Manager", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                        new TextBlock { Text = BuildInfo.Product, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
                         _status,
                     },
                 },

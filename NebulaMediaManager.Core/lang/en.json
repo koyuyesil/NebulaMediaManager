@@ -206,7 +206,7 @@
   "MusicBrainz istemci adı": "MusicBrainz client name",
   "Müzik ara": "Search music",
   "Ne yapmak istiyorsun?": "What do you want to do?",
-  "Nebula Media Manager'a hoş geldin": "Welcome to Nebula Media Manager",
+  "{0} programına hoş geldin": "Welcome to {0}",
   "Nebula tepsi menüsü": "Nebula tray menu",
   "No - Başlık": "Track - Title",
   "Opus (yalnızca ses)": "Opus (audio only)",

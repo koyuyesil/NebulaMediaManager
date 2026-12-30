@@ -5,6 +5,8 @@
     <Platform Name="x64" />
   </Configurations>
   <Folder Name="/Belgeler/">
+    <File Path="BUILDINFO.md" />
+    <File Path="Directory.Build.targets" />
     <File Path="PLAN.md" />
     <File Path="README.md" />
     <File Path="ROADMAP.md" />

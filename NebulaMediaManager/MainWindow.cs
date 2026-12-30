@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(string[] startupFiles)
     {
         _http = OnlineMetadata.CreateHttpClient(_settings);
-        Title = "Nebula Media Manager";
+        Title = BuildInfo.Title;
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         // Küçült, büyüt ve kapat düğmeleri de çubuk kadar yüksek olur; yanlarındaki düğmelerle aynı hizada durur.
@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         var selected = _files is null ? [] : Selected;
         InitializeComponent();
         SetTitleBar(_titleBar);
+        _titleBar.SizeChanged += (_, e) => ShowTitle(e.NewSize.Width);
         ConnectList();
         ConnectEditor();
         _theme.Selected += SetTheme;
@@ -56,6 +57,14 @@ public sealed partial class MainWindow : Window
         ShowOutput();
         FillList(selected);
         SetBusy(_cts is not null);
+    }
+
+    /// <summary>Dar pencerede başlık kısalır; yoksa sağdaki düğmeler pencerenin dışına taşar.</summary>
+    private void ShowTitle(double width)
+    {
+        _titleBar.Title = width >= 820 ? BuildInfo.Name : BuildInfo.Product;
+        _titleBar.Subtitle = width >= 1060 ? BuildInfo.Build : "";
+        Title = BuildInfo.Title; // üst çubuk pencere başlığını kendi metniyle değiştirir; görev çubuğunda tamamı görünsün
     }
 
     private void ConnectList()
@@ -338,7 +347,7 @@ public sealed partial class MainWindow : Window
 
         var summary = (cancelled ? T("İptal edildi.") + " " : "") + F($"{ok} dosya tamamlandı.") + (failed > 0 ? " " + F($"{failed} dosyada hata oluştu. Ayrıntı için dosyanın üzerine gel.") : "");
         UpdateTray(summary, null);
-        if (!AppWindow.IsVisible) _tray.Notify(Title, summary);
+        if (!AppWindow.IsVisible) _tray.Notify(BuildInfo.Product, summary);
         Show(summary, failed > 0 ? InfoBarSeverity.Error : cancelled ? InfoBarSeverity.Warning : InfoBarSeverity.Success, lastResult);
     }
 

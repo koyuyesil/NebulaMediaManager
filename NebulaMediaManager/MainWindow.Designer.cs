@@ -125,7 +125,6 @@ partial class MainWindow
         buttons.VerticalAlignment = VerticalAlignment.Center;
         _titleBar = new TitleBar
         {
-            Title = "Nebula Media Manager",
             IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico"))) },
             RightHeader = buttons,
         };

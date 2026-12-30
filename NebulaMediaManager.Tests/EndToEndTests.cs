@@ -177,9 +177,9 @@ public sealed class EncodeTests : MediaTest
         Assert.Equal(P("film (1).mp4"), await JobRunner.RunAsync(new Job(f), null, overwrite: true));
         Assert.Equal("dokunma", File.ReadAllText(P("film.mp4")));
         var before = Directory.GetFiles(_dir).Length;
-        using var cts = new CancellationTokenSource(150);
+        using var cts = new CancellationTokenSource(); // süreyle değil ilk ilerlemede iptal: bilgisayar yoğunken de aynı sonuç
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => JobRunner.RunAsync(
-            new Job(f) { Mode = EncodeMode.Always, Preset = "veryslow" }, null, false, null, cts.Token));
+            new Job(f) { Mode = EncodeMode.Always, Preset = "veryslow" }, null, false, new SyncProgress(_ => cts.Cancel()), cts.Token));
         Assert.Equal(before, Directory.GetFiles(_dir).Length);
     }
 }

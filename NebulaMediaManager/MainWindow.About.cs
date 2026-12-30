@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using NebulaMediaManager.Core;
@@ -34,7 +33,7 @@ public sealed partial class MainWindow
 
         using var cts = new CancellationTokenSource();
         bool installed = false;
-        await Dialog(_settings.LicensesShown ? T("FFmpeg gerekli") : T("Nebula Media Manager'a hoş geldin"), panel, install ? T("Kabul et ve indir") : T("Tamam"), d =>
+        await Dialog(_settings.LicensesShown ? T("FFmpeg gerekli") : F($"{BuildInfo.Product} programına hoş geldin"), panel, install ? T("Kabul et ve indir") : T("Tamam"), d =>
         {
             d.CloseButtonText = install ? T("Şimdi değil") : "";
             d.Closing += (_, _) => cts.Cancel();
@@ -72,9 +71,9 @@ public sealed partial class MainWindow
 
     private async Task ShowAboutAsync()
     {
-        var version = Assembly.GetExecutingAssembly().GetName().Version!.ToString(3);
         var panel = Ui.Column(12,
-            Ui.Text($"Nebula Media Manager {version}", "BodyStrong"),
+            Ui.Text(BuildInfo.Name, "BodyStrong"),
+            Ui.Secondary(BuildInfo.Build),
             Ui.Text(T("Medya dosyalarını mümkün olduğunca yeniden kodlamadan düzenler.")),
             new HyperlinkButton { Content = "github.com/koyuyesil/NebulaMediaManager", NavigateUri = new Uri("https://github.com/koyuyesil/NebulaMediaManager"), Padding = new Thickness(0) },
             Ui.Secondary(FfmpegInstaller.IsInstalled ? F($"FFmpeg: {Ffmpeg.ExePath}") : T("FFmpeg kurulu değil.")),
