@@ -20,20 +20,20 @@ internal sealed partial class StreamTree : StackPanel
     {
         Children.Clear();
         var job = item.Job;
-        AddStreams(item, StreamType.Video, "Video", "\uE714");
-        AddStreams(item, StreamType.Audio, "Sesler", "\uE767");
-        AddStreams(item, StreamType.Subtitle, "Altyazılar", "\uED1E");
+        AddStreams(item, StreamType.Video, T("Video"), "\uE714");
+        AddStreams(item, StreamType.Audio, T("Sesler"), "\uE767");
+        AddStreams(item, StreamType.Subtitle, T("Altyazılar"), "\uED1E");
 
         var metadata = new List<(CheckBox, UIElement)>
         {
-            Option("Etiketler", "Başlık, sanatçı, tarih ve diğer alanlar", job.KeepTags, v => job.KeepTags = v),
+            Option(T("Etiketler"), T("Başlık, sanatçı, tarih ve diğer alanlar"), job.KeepTags, v => job.KeepTags = v),
         };
-        if (job.File.HasChapters) metadata.Add(Option("Bölümler", $"{job.File.ChapterCount} bölüm", job.KeepChapters, v => job.KeepChapters = v));
-        if (job.File.CoverIndex >= 0) metadata.Add(Option("Kapak resmi", job.File.CoverIsPng ? "PNG" : "JPEG", job.KeepCover, v => job.KeepCover = v));
+        if (job.File.HasChapters) metadata.Add(Option(T("Bölümler"), F($"{job.File.ChapterCount} bölüm"), job.KeepChapters, v => job.KeepChapters = v));
+        if (job.File.CoverIndex >= 0) metadata.Add(Option(T("Kapak resmi"), job.File.CoverIsPng ? "PNG" : "JPEG", job.KeepCover, v => job.KeepCover = v));
         if (job.File.AttachmentCount > 0)
-            metadata.Add(Option("Yazı tipleri ve ekler", job.Target == Container.Mkv ? $"{job.File.AttachmentCount} dosya" : $"{job.File.AttachmentCount} dosya, yalnızca MKV taşır",
+            metadata.Add(Option(T("Yazı tipleri ve ekler"), job.Target == Container.Mkv ? F($"{job.File.AttachmentCount} dosya") : F($"{job.File.AttachmentCount} dosya, yalnızca MKV taşır"),
                 job.KeepAttachments, v => job.KeepAttachments = v, job.Target == Container.Mkv));
-        AddGroup("Metaveri", "\uE8EC", metadata);
+        AddGroup(T("Metaveri"), "\uE8EC", metadata);
     }
 
     private void AddStreams(FileItem item, StreamType type, string title, string glyph)
@@ -44,22 +44,22 @@ internal sealed partial class StreamTree : StackPanel
         {
             var plan = ContainerRules.Plan(choice.Source, item.Job, item.Compatibility);
             bool supported = item.TagsOnly || plan.Action != StreamAction.Unsupported;
-            var (label, tone) = item.TagsOnly ? ("Dokunulmaz", Tone.Neutral) : plan.Action switch
+            var (label, tone) = item.TagsOnly ? (T("Dokunulmaz"), Tone.Neutral) : plan.Action switch
             {
-                StreamAction.Copy => ("Kopyala", Tone.Success),
-                StreamAction.Convert => ("Dönüştür", Tone.Info),
-                StreamAction.Encode => ("Kodla", Tone.Caution),
-                _ => ("Taşınamaz", Tone.Critical),
+                StreamAction.Copy => (T("Kopyala"), Tone.Success),
+                StreamAction.Convert => (T("Dönüştür"), Tone.Info),
+                StreamAction.Encode => (T("Kodla"), Tone.Caution),
+                _ => (T("Taşınamaz"), Tone.Critical),
             };
             var note = item.TagsOnly ? "" : plan.Note;
             if (!item.TagsOnly && item.Job.Target.IsAudio() && type == StreamType.Audio && choice.Selected)
             {
-                if (opusTaken) (label, tone, note) = ("Atlanır", Tone.Neutral, "Ses dosyası tek ses taşır");
+                if (opusTaken) (label, tone, note) = (T("Atlanır"), Tone.Neutral, T("Ses dosyası tek ses taşır"));
                 opusTaken = true;
             }
-            if (!choice.Selected && supported) (label, tone, note) = ("Çıkarılır", Tone.Neutral, "");
+            if (!choice.Selected && supported) (label, tone, note) = (T("Çıkarılır"), Tone.Neutral, "");
             bool burned = supported && !item.TagsOnly && ReferenceEquals(choice.Source, item.Job.BurnSubtitle);
-            if (burned) (label, tone, note) = ("Gömülür", Tone.Info, "görüntüye işlenir; Gelişmiş sekmesinden değiştirilir");
+            if (burned) (label, tone, note) = (T("Gömülür"), Tone.Info, T("görüntüye işlenir; Gelişmiş sekmesinden değiştirilir"));
             rows.Add(StreamRow(choice, supported, label, tone, note, item.TagsOnly || burned, burned));
         }
         if (rows.Count > 0) AddGroup(title, glyph, rows);
@@ -70,10 +70,10 @@ internal sealed partial class StreamTree : StackPanel
         var usable = rows.Where(r => r.Box.IsEnabled).Select(r => r.Box).ToList();
         int on = usable.Count(b => b.IsChecked == true);
         var all = new CheckBox { IsChecked = on == 0 ? false : on == usable.Count ? true : null, IsEnabled = usable.Count > 0, MinWidth = 0 };
-        AutomationProperties.SetName(all, $"{title}: tümü");
+        AutomationProperties.SetName(all, F($"{title}: tümü"));
         all.Click += (_, _) => { foreach (var b in usable) b.IsChecked = on != usable.Count; Changed?.Invoke(); };
 
-        var count = Ui.Secondary(rows.Count == 1 ? "" : $"{on}/{rows.Count} seçili");
+        var count = Ui.Secondary(rows.Count == 1 ? "" : F($"{on}/{rows.Count} seçili"));
         count.VerticalAlignment = VerticalAlignment.Center;
         var header = Ui.Text(title, "BodyStrong");
         header.VerticalAlignment = VerticalAlignment.Center;
@@ -88,13 +88,13 @@ internal sealed partial class StreamTree : StackPanel
         var title = s.Type == StreamType.Video ? Describe.Stream(s) : $"{Describe.Language(choice.Language)} · {Describe.Stream(s)}";
         var details = new List<string>();
         if (choice.Title != "") details.Add($"“{choice.Title}”");
-        if (choice.Default) details.Add("varsayılan");
-        if (choice.Forced) details.Add("zorunlu");
-        if (note is not ("" or "kopyalanır")) details.Add(note);
+        if (choice.Default) details.Add(T("varsayılan"));
+        if (choice.Forced) details.Add(T("zorunlu"));
+        if (note != "") details.Add(note);
 
         var box = Check(title, (choice.Selected || burned) && supported, supported && !locked, v => choice.Selected = v);
         var edit = Ui.Labeled(new Button { Content = Ui.Icon("\uE70F", 14), MinWidth = 40, MinHeight = 40, Visibility = locked ? Visibility.Collapsed : Visibility.Visible },
-            $"Düzenle: {title}");
+            F($"Düzenle: {title}"));
         edit.Style = Ui.Themed("Button", "Background=Transparent", "BorderThickness=0", "CornerRadius=4");
         edit.Flyout = EditFlyout(choice);
         return (box, Row(box, title, string.Join(" · ", details), Ui.Chip(label, tone), edit));
@@ -131,15 +131,15 @@ internal sealed partial class StreamTree : StackPanel
 
     private Flyout EditFlyout(StreamChoice choice)
     {
-        var title = new TextBox { Header = "Parça adı", Text = choice.Title, PlaceholderText = "Örneğin: Yönetmen yorumu" };
+        var title = new TextBox { Header = T("Parça adı"), Text = choice.Title, PlaceholderText = T("Örneğin: Yönetmen yorumu") };
         var codes = CommonLanguages.Contains(choice.Language) ? CommonLanguages : [.. CommonLanguages, choice.Language];
-        var language = new ComboBox { Header = "Dil", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var language = new ComboBox { Header = T("Dil"), HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var c in codes) language.Items.Add(Describe.Language(c));
         language.SelectedIndex = Array.IndexOf(codes, choice.Language);
-        var isDefault = new CheckBox { Content = "Varsayılan parça", IsChecked = choice.Default };
-        var forced = new CheckBox { Content = "Zorunlu (yalnızca yabancı bölümler)", IsChecked = choice.Forced };
+        var isDefault = new CheckBox { Content = T("Varsayılan parça"), IsChecked = choice.Default };
+        var forced = new CheckBox { Content = T("Zorunlu (yalnızca yabancı bölümler)"), IsChecked = choice.Forced };
         var flyout = new Flyout();
-        var apply = new Button { Content = "Uygula", HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var apply = new Button { Content = T("Uygula"), HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         apply.Click += (_, _) =>
         {
             (choice.Title, choice.Language) = (title.Text.Trim(), codes[language.SelectedIndex]);

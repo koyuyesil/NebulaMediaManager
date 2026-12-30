@@ -15,8 +15,8 @@ public class RuleTests
     private static MediaFile FileWith(MediaStream video, MediaStream? audio = null, string container = "MP4") =>
         new() { Path = @"C:\v\a.mp4", ContainerFormat = container, Streams = [video, audio ?? Aac] };
 
-    [Fact] public void Standard_file_is_approved() =>
-        Assert.Equal(CompatibilityStatus.Approved, CompatibilityChecker.Check(FileWith(Avc())).Status);
+    [Fact] public void Standard_file_is_universal() =>
+        Assert.Equal(CompatibilityStatus.Universal, CompatibilityChecker.Check(FileWith(Avc())).Status);
 
     [Fact] public void Mkv_only_needs_remux() =>
         Assert.Equal(CompatibilityStatus.FixWithoutEncoding, CompatibilityChecker.Check(FileWith(Avc(), container: "Matroska")).Status);

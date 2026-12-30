@@ -41,9 +41,9 @@ public sealed partial class MainWindow
 
     private void ShowOutput()
     {
-        var folder = OutputFolder is { } f ? Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } name ? name : f : "Kaynakla aynı klasör";
+        var folder = OutputFolder is { } f ? Path.GetFileName(f.TrimEnd('\\')) is { Length: > 0 } name ? name : f : T("Kaynakla aynı klasör");
         _outputText.Text = folder;
-        ToolTipService.SetToolTip(_output, $"Çıktı ayarları\nKlasör: {OutputFolder ?? "kaynakla aynı"}\nDosya adı: {_settings.NameTemplate}");
+        ToolTipService.SetToolTip(_output, string.Join('\n', T("Çıktı ayarları"), OutputFolder ?? T("Kaynakla aynı klasör"), OutputName.Localize(_settings.NameTemplate)));
         if (!CanOverwrite) _overwrite.IsOn = false;
         _overwrite.IsEnabled = CanOverwrite && _cts is null;
         FillNaming();
@@ -56,13 +56,13 @@ public sealed partial class MainWindow
     private void FillNaming()
     {
         _fillingNames = true;
-        List<(string, object?)> choices = [.. NamePresets.Select(p => (p.Text, (object?)p.Template))];
+        List<(string, object?)> choices = [.. NamePresets.Select(p => (T(p.Text), (object?)p.Template))];
         // Kullanıcının düzeni, başka bir düzene geçilse de bu oturumda listede kalır.
         if (!NamePresets.Any(p => p.Template == _settings.NameTemplate)) _ownTemplate = _settings.NameTemplate;
-        if (_ownTemplate is not null) choices.Add((_ownTemplate, _ownTemplate));
-        choices.Add(("Kendi düzenini yaz…", null));
+        if (_ownTemplate is not null) choices.Add((OutputName.Localize(_ownTemplate), _ownTemplate));
+        choices.Add((T("Kendi düzenini yaz…"), null));
         FillChoices(_naming, choices, choices.FindIndex(c => _settings.NameTemplate.Equals(c.Item2)));
-        ToolTipService.SetToolTip(_naming, $"Çıktı dosyasının adı: {_settings.NameTemplate}");
+        ToolTipService.SetToolTip(_naming, F($"Çıktı dosyasının adı: {OutputName.Localize(_settings.NameTemplate)}"));
         _fillingNames = false;
     }
 
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         ShowOutput();
         UpdateQueueText();
         if (template != OutputName.Default && !_settings.RenameTagged && _items.Any(i => i.TagsOnly))
-            Show("Dönüştürülmeyen ses dosyalarının adı değişmez. Onlar da değişsin istersen Çıktı ayarları'nda (klasör düğmesi) açabilirsin.", InfoBarSeverity.Informational);
+            Show(T("Dönüştürülmeyen ses dosyalarının adı değişmez. Onlar da değişsin istersen Çıktı ayarları'nda (klasör düğmesi) açabilirsin."), InfoBarSeverity.Informational);
     }
 
     private async Task ShowOutputAsync()
@@ -90,16 +90,16 @@ public sealed partial class MainWindow
         var folder = OutputFolder;
         var folderText = Ui.Text("");
         folderText.VerticalAlignment = VerticalAlignment.Center;
-        var same = new Button { Content = "Kaynakla aynı", MinHeight = 40 };
-        var pick = new Button { Content = "Klasör seç…", MinHeight = 40 };
+        var same = new Button { Content = T("Kaynakla aynı"), MinHeight = 40 };
+        var pick = new Button { Content = T("Klasör seç…"), MinHeight = 40 };
 
         ContentDialog? dialog = null;
         TextBox? active = null;
         var preview = Ui.Text("", "BodyStrong");
         var fallbackPreview = Ui.Text("", "BodyStrong");
-        var rename = new CheckBox { Content = "Dönüştürülmeyen ses dosyalarının kendisini de yeniden adlandır", IsChecked = _settings.RenameTagged };
-        var (presets, template) = Pattern("Etiketi olan dosyalar", NamePresets, _settings.NameTemplate);
-        var (fallbackPresets, fallback) = Pattern("Etiketi olmayan dosyalar", FallbackPresets, _settings.NameFallback);
+        var rename = new CheckBox { Content = T("Dönüştürülmeyen ses dosyalarının kendisini de yeniden adlandır"), IsChecked = _settings.RenameTagged };
+        var (presets, template) = Pattern(T("Etiketi olan dosyalar"), NamePresets, _settings.NameTemplate);
+        var (fallbackPresets, fallback) = Pattern(T("Etiketi olmayan dosyalar"), FallbackPresets, _settings.NameFallback);
         active = template;
         var fallbackPart = Ui.Column(4, fallbackPresets, fallback, fallbackPreview);
         var tokens = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 116, ItemHeight = 40 };
@@ -107,29 +107,29 @@ public sealed partial class MainWindow
 
         (ComboBox, TextBox) Pattern(string header, (string Text, string Template)[] options, string value)
         {
-            var list = new ComboBox { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Kendi düzenin" };
-            foreach (var o in options) list.Items.Add(o.Text);
-            var box = new TextBox { Text = value };
-            Ui.Labeled(box, $"{header}: düzen");
+            var list = new ComboBox { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = T("Kendi düzenin") };
+            foreach (var o in options) list.Items.Add(T(o.Text));
+            var box = new TextBox { Text = OutputName.Localize(value) };
+            Ui.Labeled(box, F($"{header}: düzen"));
             void Match()
             {
-                int index = Array.FindIndex(options, o => o.Template == box.Text);
+                int index = Array.FindIndex(options, o => o.Template == OutputName.Normalize(box.Text));
                 if (list.SelectedIndex != index) list.SelectedIndex = index;
             }
             Match();
-            list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0) box.Text = options[list.SelectedIndex].Template; };
+            list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0) box.Text = OutputName.Localize(options[list.SelectedIndex].Template); };
             box.TextChanged += (_, _) => Match();
             box.GotFocus += (_, _) => active = box;
             return (list, box);
         }
 
         string Example(string pattern) => OutputName.Validate(pattern) ?? (sample is null ? "" :
-            "Örnek: " + OutputName.Build(sample.Job, new(pattern, pattern), crc: "A1B2C3D4", inPlace: sample.TagsOnly) +
+            T("Örnek:") + " " + OutputName.Build(sample.Job, new(pattern, pattern), crc: "A1B2C3D4", inPlace: sample.TagsOnly) +
             (sample.TagsOnly ? Path.GetExtension(sample.Job.File.Path) : ContainerRules.Extension(sample.Job.Target)));
 
         void Update()
         {
-            folderText.Text = folder ?? "Her çıktı, kendi kaynağının yanına yazılır";
+            folderText.Text = folder ?? T("Her çıktı, kendi kaynağının yanına yazılır");
             bool usesTags = OutputName.UsesTags(template.Text);
             fallbackPart.Visibility = usesTags ? Visibility.Visible : Visibility.Collapsed;
             if (!usesTags) active = template;
@@ -141,12 +141,12 @@ public sealed partial class MainWindow
         fallback.TextChanged += (_, _) => Update();
         foreach (var (token, meaning) in OutputName.Tokens)
         {
-            var button = Ui.Labeled(new Button { Content = token, MinHeight = 36, Width = 110, Padding = new Thickness(4) }, $"{token}: {meaning}");
+            var button = Ui.Labeled(new Button { Content = OutputName.Localize(token), MinHeight = 36, Width = 110, Padding = new Thickness(4) }, $"{OutputName.Localize(token)}: {T(meaning)}");
             button.Click += (_, _) =>
             {
                 int at = active.SelectionStart;
-                active.Text = active.Text.Remove(at, active.SelectionLength).Insert(at, token);
-                active.SelectionStart = at + token.Length;
+                active.Text = active.Text.Remove(at, active.SelectionLength).Insert(at, OutputName.Localize(token));
+                active.SelectionStart = at + OutputName.Localize(token).Length;
             };
             tokens.Children.Add(button);
         }
@@ -158,13 +158,13 @@ public sealed partial class MainWindow
         });
 
         var panel = Ui.Column(12,
-            Ui.Text("Klasör", "BodyStrong"), folderText, Ui.Row(pick, same),
-            Ui.Text("Dosya adı", "BodyStrong"), Ui.Column(4, presets, template, preview), fallbackPart,
-            Ui.Column(4, Ui.Secondary("Son dokunduğun düzene eklenir. \\ işareti alt klasör açar. mp3tag yazımı da geçerlidir: %artist% - %title%"), tokens),
+            Ui.Text(T("Klasör"), "BodyStrong"), folderText, Ui.Row(pick, same),
+            Ui.Text(T("Dosya adı"), "BodyStrong"), Ui.Column(4, presets, template, preview), fallbackPart,
+            Ui.Column(4, Ui.Secondary(T("Son dokunduğun düzene eklenir. \\ işareti alt klasör açar. mp3tag yazımı da geçerlidir: %artist% - %title%")), tokens),
             rename);
-        if (await Dialog("Çıktı ayarları", panel, "Kaydet", d => { dialog = d; Update(); }) != ContentDialogResult.Primary) return;
-        (_settings.OutputFolder, _settings.NameTemplate) = (folder ?? "", template.Text.Trim());
-        if (OutputName.Validate(fallback.Text) is null) _settings.NameFallback = fallback.Text.Trim();
+        if (await Dialog(T("Çıktı ayarları"), panel, T("Kaydet"), d => { dialog = d; Update(); }) != ContentDialogResult.Primary) return;
+        (_settings.OutputFolder, _settings.NameTemplate) = (folder ?? "", OutputName.Normalize(template.Text.Trim()));
+        if (OutputName.Validate(fallback.Text) is null) _settings.NameFallback = OutputName.Normalize(fallback.Text.Trim());
         _settings.RenameTagged = rename.IsChecked == true;
         UpdateQueueText();
         _settings.Save();
@@ -180,18 +180,19 @@ public sealed partial class MainWindow
         var f = current ?? new CustomFormat { Target = audioOnly ? Container.M4a : Container.Mp4 };
         int[] heights = [0, 2160, 1440, 1080, 720, 480, 360], rates = [0, 96, 128, 160, 192, 256, 320];
 
-        var name = new TextBox { Header = "Ad", Text = f.Name, PlaceholderText = "Örneğin: Telefon için", MaxLength = 40 };
-        var target = Choice("Dosya türü", [.. containers.Select(Describe.Container)]);
-        var video = Choice("Video biçimi");
-        var height = Choice("En büyük çözünürlük", [.. heights.Select(h => h == 0 ? "Özgün boyut" : $"{h}p")]);
-        var crf = new Slider { Header = "Video kalitesi", Minimum = 14, Maximum = 28, Value = f.Crf, IsThumbToolTipEnabled = false };
+        var name = new TextBox { Header = "Ad", Text = f.Name, PlaceholderText = T("Örneğin: Telefon için"), MaxLength = 40 };
+        var target = Choice(T("Dosya türü"), [.. containers.Select(Describe.Container)]);
+        var video = Choice(T("Video biçimi"));
+        var height = Choice(T("En büyük çözünürlük"), [.. heights.Select(h => h == 0 ? T("Özgün boyut") : $"{h}p")]);
+        var crf = new Slider { Header = T("Video kalitesi"), Minimum = 14, Maximum = 28, Value = f.Crf, IsThumbToolTipEnabled = false };
         var crfText = Ui.Secondary(Describe.Quality(f.Crf));
-        var preset = Choice("Kodlama hızı", PresetNames);
-        var audio = Choice("Ses biçimi");
-        var rate = Choice("Ses bit hızı", [.. rates.Select(r => r == 0 ? "Otomatik" : $"{r} kb/s")]);
-        var stereo = new CheckBox { Content = "Çok kanallı sesi stereoya indir", IsChecked = f.Stereo };
+        var preset = Choice(T("Kodlama hızı"), PresetNames);
+        var audio = Choice(T("Ses biçimi"));
+        var rate = Choice(T("Ses bit hızı"), [.. rates.Select(r => r == 0 ? T("Otomatik") : $"{r} kb/s")]);
+        var stereo = new CheckBox { Content = T("Çok kanallı sesi stereoya indir"), IsChecked = f.Stereo };
         var error = Ui.Secondary();
-        var videoPart = Ui.Column(12, Ui.Columns(12, (video, 1), (height, 1)), Ui.Column(0, crf, crfText), preset);
+        var gpuInfo = GpuInfo();
+        var videoPart = Ui.Column(12, Ui.Columns(12, (video, 1), (height, 1)), gpuInfo, Ui.Column(0, crf, crfText), preset);
         IReadOnlyList<VideoCodec> videoCodecs = [];
         IReadOnlyList<AudioCodec> audioCodecs = [];
         ContentDialog? dialog = null;
@@ -200,7 +201,7 @@ public sealed partial class MainWindow
         {
             var c = containers[target.SelectedIndex];
             (videoCodecs, audioCodecs) = (Formats.VideoCodecs(c), Formats.AudioCodecs(c));
-            Fill(video, videoCodecs.Select(Describe.Codec), Math.Max(0, videoCodecs.ToList().IndexOf(wantedVideo)));
+            Fill(video, videoCodecs.Select(v => (CanUseGpu(v) ? "⚡ " : "") + Describe.Codec(v)), Math.Max(0, videoCodecs.ToList().IndexOf(wantedVideo)));
             Fill(audio, audioCodecs.Select(a => Describe.Codec(a, c)), Math.Max(0, audioCodecs.ToList().IndexOf(wantedAudio)));
             videoPart.Visibility = videoCodecs.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             audio.IsEnabled = audioCodecs.Count > 1;
@@ -214,8 +215,8 @@ public sealed partial class MainWindow
         void Validate()
         {
             var text = name.Text.Trim();
-            error.Text = text == "" ? "Kaydetmek için bir ad yaz."
-                : text != current?.Name && _settings.CustomFormats.Any(x => x.Name.Equals(text, StringComparison.CurrentCultureIgnoreCase)) ? "Bu adda bir biçim zaten var." : "";
+            error.Text = text == "" ? T("Kaydetmek için bir ad yaz.")
+                : text != current?.Name && _settings.CustomFormats.Any(x => x.Name.Equals(text, StringComparison.CurrentCultureIgnoreCase)) ? T("Bu adda bir biçim zaten var.") : "";
             if (dialog is not null) dialog.IsPrimaryButtonEnabled = error.Text == "";
         }
 
@@ -227,12 +228,15 @@ public sealed partial class MainWindow
         target.SelectionChanged += (_, _) => FillCodecs(
             video.SelectedIndex >= 0 ? videoCodecs[video.SelectedIndex] : VideoCodec.Auto,
             audio.SelectedIndex >= 0 ? audioCodecs[audio.SelectedIndex] : AudioCodec.Auto);
+        void ShowFast() { if (video.SelectedIndex >= 0) ShowGpuFor(gpuInfo, videoCodecs[video.SelectedIndex], containers[target.SelectedIndex]); }
+        video.SelectionChanged += (_, _) => ShowFast();
+        ShowFast();
         crf.ValueChanged += (_, _) => crfText.Text = Describe.Quality((int)crf.Value);
         name.TextChanged += (_, _) => Validate();
 
         var panel = Ui.Column(12, name, target, videoPart, Ui.Columns(12, (audio, 1), (rate, 1)), stereo,
-            Ui.Secondary("Seçtiğin biçimde olan akışlar yeniden kodlanmaz, kopyalanır."), error);
-        if (await Dialog(current is null ? "Yeni özel biçim" : "Özel biçimi düzenle", panel, "Kaydet ve uygula", d => { dialog = d; Validate(); }) != ContentDialogResult.Primary) return;
+            Ui.Secondary(T("Seçtiğin biçimde olan akışlar yeniden kodlanmaz, kopyalanır.")), error);
+        if (await Dialog(current is null ? T("Yeni özel biçim") : T("Özel biçimi düzenle"), panel, T("Kaydet ve uygula"), d => { dialog = d; Validate(); }) != ContentDialogResult.Primary) return;
 
         var saved = new CustomFormat
         {
@@ -258,7 +262,7 @@ public sealed partial class MainWindow
 
     private async Task DeleteFormatAsync(CustomFormat format)
     {
-        if (await Dialog("Özel biçim silinsin mi?", $"“{format.Name}” listeden kaldırılır. Bu biçimi seçtiğin dosyaların ayarları değişmez.", "Sil") != ContentDialogResult.Primary) return;
+        if (await Dialog(T("Özel biçim silinsin mi?"), F($"“{format.Name}” listeden kaldırılır. Bu biçimi seçtiğin dosyaların ayarları değişmez."), T("Sil")) != ContentDialogResult.Primary) return;
         _settings.CustomFormats.RemoveAll(x => x.Name == format.Name);
         _settings.Save();
         LoadEditor();

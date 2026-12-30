@@ -10,28 +10,27 @@ namespace NebulaMediaManager;
 /// <summary>Tepsi simgesine tıklayınca açılan küçük panel. Odak kaybedince gizlenir. Görünüm TrayPanel.Designer.cs içindedir.</summary>
 internal sealed partial class TrayPanel : Window
 {
-    private bool _loading;
     private DateTime _hiddenAt, _shownAt;
+
+    private readonly Action _connect;
 
     public TrayPanel(Action show, Action addFiles, Action start, Action cancel, Action<AppTheme> setTheme, Action settings, Action exit)
     {
-        InitializeComponent();
+        _connect = () =>
+        {
+            Connect(_show, show);
+            Connect(_addFiles, addFiles);
+            Connect(_start, start);
+            Connect(_cancel, cancel);
+            Connect(_settings, settings);
+            Connect(_exit, exit);
+            _theme.Selected += setTheme;
+        };
+        Build();
         var presenter = OverlappedPresenter.CreateForContextMenu();
         presenter.IsAlwaysOnTop = true;
         AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
-
-        Connect(_show, show);
-        Connect(_addFiles, addFiles);
-        Connect(_start, start);
-        Connect(_cancel, cancel);
-        Connect(_settings, settings);
-        Connect(_exit, exit);
-        for (int i = 0; i < _themes.Length; i++)
-        {
-            var theme = (AppTheme)i;
-            _themes[i].Checked += (_, _) => { if (!_loading) setTheme(theme); };
-        }
 
         Activated += (_, e) =>
         {
@@ -43,12 +42,17 @@ internal sealed partial class TrayPanel : Window
         };
     }
 
+    /// <summary>Görünümü kurar; dil değişince yeniden çağrılır.</summary>
+    public void Build()
+    {
+        InitializeComponent();
+        _connect();
+    }
+
     public void ApplyTheme(AppTheme theme)
     {
-        _loading = true;
         _root.RequestedTheme = (ElementTheme)theme;
-        _themes[(int)theme].IsChecked = true;
-        _loading = false;
+        _theme.Show(theme);
     }
 
     public void Update(string status, double? progress)

@@ -19,12 +19,16 @@ kodlamadan** taşıyıcı değiştirmek. Encode yalnızca gerçekten gerekiyorsa
 ## Uyumluluk durumları
 | Durum | Koşul | Öneri |
 |---|---|---|
-| Onaylı | MP4, H.264 8-bit 4:2:0, High ve altı, level ≤ 4.1, AAC-LC | İşlem yok |
+| Evrensel uyumlu | MP4, H.264 8-bit 4:2:0, High ve altı, level ≤ 4.1, AAC-LC | İşlem yok |
 | Kodlamadan düzeltilebilir | Akışlar uygun; taşıyıcı veya level etiketi yanlış | Remux |
 | Kısmen uyumlu | HEVC, VP9, AV1, AC3 vb. | Yalnızca ses kodlama / isteğe bağlı encode |
 | Encode önerilir | Hi10P, 4:2:2/4:4:4, sınırı aşan ref/fps/bitrate, interlaced, eski codec | x264 High@4.1 |
 
 DXVA referans sınırı: `min(16, 32768 / kare başına makroblok)` (1080p'de 4, 720p'de 9).
+
+Durumun yanında iki ayrı etiket gösterilir:
+- **DXVA:** H.264 8-bit 4:2:0, level 4.1 sınırları içinde ve level etiketi doğru. Taşıyıcı ve ses önemsizdir.
+- **Web:** Güncel tarayıcılarda doğrudan oynar. MP4 (H.264 8-bit, VP9, AV1 + AAC, MP3, Opus), WebM ve yaygın ses dosyaları. HEVC, MKV ve MOV sayılmaz.
 
 ## Akış ağacı
 Video, Sesler, Altyazılar (dosya içindeki ve yanındaki), Metaveri. İşaretli olanlar hedef taşıyıcıya taşınır.
@@ -38,7 +42,12 @@ Video, Sesler, Altyazılar (dosya içindeki ve yanındaki), Metaveri. İşaretli
 | M4A | Yok | Tek parça AAC veya ALAC (varsayılan ses çıktısı) | Yok |
 | MP3 | Yok | Tek parça, en çok stereo | Yok |
 
-Altyazıyı görüntüye gömme ayrı seçenektir (libass).
+Altyazıyı görüntüye gömme ayrı seçenektir (libass); yalnızca yoğun efektli fansub ve altyazı desteklemeyen oynatıcılar içindir.
+
+## Ekran kartıyla kodlama
+- NVIDIA NVENC, Intel Quick Sync ve AMD AMF açılışta birkaç karelik gerçek bir denemeyle aranır; yalnızca çalışan kodlayıcılar kullanılır.
+- Varsa olumlu bildirim gösterilir ve kodlama varsayılan olarak kartla yapılır; Gelişmiş sekmesinden kapatılabilir.
+- Kart bir dosyayı kodlayamazsa aynı iş kendiliğinden işlemciyle yapılır ve sonuçta yazar.
 
 ## Ses metaverisi
 Ses verisine dokunulmaz, yalnızca silinir veya tek formatta güncellenir.
@@ -63,9 +72,14 @@ veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 - Var olan bir dosyanın üzerine asla yazılmaz; ad doluysa sonuna numara eklenir.
 
 ## Tema ve tepsi
-- Tema: Sistem, Açık, Koyu. Ana pencere, iletişim kutuları ve tepsi paneli aynı temayı kullanır.
+- Tema: Sistem, Açık, Koyu. Ana pencerede ve tepside aynı kaydırmalı düğmeyle seçilir. Ana pencere, iletişim kutuları ve tepsi paneli aynı temayı kullanır.
 - Tepsi paneli (Laravel Herd benzeri): durum ve ilerleme, göster, dosya ekle, işle/iptal, tema, ayarlar, çıkış.
 - Pencere kapatılınca uygulama tepside kalır (Ayarlar'dan kapatılabilir). İkinci açılış var olan pencereye yönlenir.
+
+## Diller
+- Türkçe ve İngilizce. Varsayılan Windows'un dilidir, Ayarlar'dan değişir ve yeniden başlatma gerektirmez.
+- Kodda Türkçe metin `T("...")` ve `F($"...")` ile yazılır; çevirisi `NebulaMediaManager.Core/lang/en.json` içindedir.
+- Yeni dil için `lang` klasörüne `de.json` gibi bir dosya eklemek yeterlidir. Eksik çeviriyi testler yakalar.
 
 ## Güvenlik
 - Varsayılan olarak yeni dosya yazılır. "Üzerine yaz" önce geçici dosya üretip doğrular.

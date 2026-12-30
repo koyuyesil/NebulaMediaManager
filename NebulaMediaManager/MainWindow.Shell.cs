@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         _trayPanel = new TrayPanel(ShowWindow, () => { ShowWindow(); Run(PickFilesAsync); }, StartProcessing, () => _cts?.Cancel(),
             SetTheme, () => { ShowWindow(); Run(ShowSettingsAsync); }, () => Run(ExitAsync));
         _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), icon, Title, () => _trayPanel.Toggle(_tray.Bounds));
-        UpdateTray("Hazır", null);
+        UpdateTray(T("Hazır"), null);
         double scale = TrayIcon.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         int width = (int)Math.Min(1280 * scale, work.Width * 0.95), height = (int)Math.Min(860 * scale, work.Height * 0.95);
@@ -35,15 +35,6 @@ public sealed partial class MainWindow
         };
     }
 
-    private void ConnectThemeMenu()
-    {
-        for (int i = 0; i < _themeItems.Length; i++)
-        {
-            var theme = (AppTheme)i;
-            _themeItems[i].Click += (_, _) => SetTheme(theme);
-        }
-    }
-
     private void SetTheme(AppTheme theme)
     {
         _settings.Theme = theme;
@@ -57,7 +48,7 @@ public sealed partial class MainWindow
         _root.RequestedTheme = (ElementTheme)theme;
         AppWindow.TitleBar.PreferredTheme = theme switch
             { AppTheme.Light => TitleBarTheme.Light, AppTheme.Dark => TitleBarTheme.Dark, _ => TitleBarTheme.UseDefaultAppMode };
-        for (int i = 0; i < _themeItems.Length; i++) _themeItems[i].IsChecked = i == (int)theme;
+        _theme.Show(theme);
         _trayPanel.ApplyTheme(theme);
     }
 
@@ -65,6 +56,18 @@ public sealed partial class MainWindow
     {
         _trayPanel.Update(status, progress);
         _tray.SetTip($"{Title}\n{status}");
+    }
+
+    private void SetLanguage(string language)
+    {
+        if (language == _settings.Language) return;
+        _settings.Language = language;
+        _settings.Save();
+        Use(language);
+        foreach (var i in _items) i.Relocalize();
+        _trayPanel.Build();
+        BuildView(); // temayı da yeniden uygular
+        UpdateTray(T("Hazır"), null);
     }
 
     /// <summary>Pencereyi tepsiden geri getirir; ikinci kez açılan uygulama da buraya yönlenir.</summary>

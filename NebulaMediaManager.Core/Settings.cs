@@ -24,6 +24,10 @@ public sealed class Settings
     public List<CustomFormat> CustomFormats { get; set; } = [];
 
     public AppTheme Theme { get; set; }
+    /// <summary>İki harfli dil kodu; boşsa Windows'un dili.</summary>
+    public string Language { get; set; } = "";
+    /// <summary>Kart destekliyorsa video ekran kartıyla kodlanır.</summary>
+    public bool UseGpu { get; set; } = true;
     /// <summary>Pencere kapatılınca uygulama tepside çalışmayı sürdürür.</summary>
     public bool CloseToTray { get; set; } = true;
 

@@ -28,6 +28,7 @@
     <Compile Update="TrayPanel.Designer.cs" DependentUpon="TrayPanel.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="NebulaMediaManager.Core.Loc" Static="true" />
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- XAML dosyası olmayan projede publish .pri dosyasını atlıyor; o olmadan WinUI açılışta çöker. -->

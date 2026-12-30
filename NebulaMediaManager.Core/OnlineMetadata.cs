@@ -53,7 +53,7 @@ public sealed partial class OnlineMetadata(HttpClient http, Settings settings)
 
     public async Task<List<MetadataMatch>> SearchAcoustIdAsync(MediaFile file, CancellationToken ct = default)
     {
-        if (settings.AcoustIdKey == "") throw new InvalidOperationException("AcoustID için Ayarlar'dan API anahtarı girin.");
+        if (settings.AcoustIdKey == "") throw new InvalidOperationException(T("AcoustID için Ayarlar'dan API anahtarı girin."));
         using var body = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["client"] = settings.AcoustIdKey,
@@ -85,9 +85,9 @@ public sealed partial class OnlineMetadata(HttpClient http, Settings settings)
 
     public async Task<List<MetadataMatch>> SearchTmdbAsync(string fileName, CancellationToken ct = default)
     {
-        if (settings.TmdbKey == "") throw new InvalidOperationException("TMDB için Ayarlar'dan API anahtarı girin.");
+        if (settings.TmdbKey == "") throw new InvalidOperationException(T("TMDB için Ayarlar'dan API anahtarı girin."));
         var (title, year) = ParseVideoName(fileName);
-        using var doc = await GetAsync($"https://api.themoviedb.org/3/search/multi?language=tr-TR" +
+        using var doc = await GetAsync($"https://api.themoviedb.org/3/search/multi?language={CultureInfo.CreateSpecificCulture(Loc.Language).Name}" +
             $"&api_key={Uri.EscapeDataString(settings.TmdbKey)}&query={Uri.EscapeDataString(title)}", ct);
         return ParseTmdb(doc.RootElement, title, year);
     }
@@ -122,7 +122,7 @@ public sealed partial class OnlineMetadata(HttpClient http, Settings settings)
         // Adres API anahtarı içerebileceği için hata metnine yazılmaz.
         if (!response.IsSuccessStatusCode) 
             throw new HttpRequestException((int)response.StatusCode is 429 or 503
-                ? "Hizmet şu an yoğun, biraz sonra yeniden deneyin." : $"Hizmet {(int)response.StatusCode} hatası döndürdü.");
+                ? T("Hizmet şu an yoğun, biraz sonra yeniden deneyin.") : F($"Hizmet {(int)response.StatusCode} hatası döndürdü."));
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
     }
 

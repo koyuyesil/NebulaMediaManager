@@ -26,11 +26,11 @@ internal static partial class MediaInfoNative
         lock (Gate)
         {
             var handle = MediaInfo_New();
-            if (handle == 0) throw new InvalidOperationException("MediaInfo başlatılamadı.");
+            if (handle == 0) throw new InvalidOperationException(T("MediaInfo başlatılamadı."));
             try
             {
                 MediaInfo_Option(handle, "Output", "JSON");
-                if (MediaInfo_Open(handle, path) == 0) throw new IOException($"Dosya açılamadı: {path}");
+                if (MediaInfo_Open(handle, path) == 0) throw new IOException(F($"Dosya açılamadı: {path}"));
                 var json = Marshal.PtrToStringUni(MediaInfo_Inform(handle, 0)) ?? "";
                 MediaInfo_Close(handle);
                 return Parse(json);

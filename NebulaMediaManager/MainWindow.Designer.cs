@@ -17,8 +17,8 @@ partial class MainWindow
 
     private Grid _root = null!, _work = null!, _editor = null!;
     private TitleBar _titleBar = null!;
-    private Button _themeButton = null!, _settingsButton = null!;
-    private RadioMenuFlyoutItem[] _themeItems = null!;
+    private ThemeSwitch _theme = null!;
+    private Button _settingsButton = null!;
 
     // Boş ekran
     private Grid _empty = null!;
@@ -27,7 +27,7 @@ partial class MainWindow
     // Dosya listesi
     private Grid _listPane = null!;
     private SelectorBar _filter = null!;
-    private SelectorBarItem _filterAll = null!, _filterFix = null!, _filterApproved = null!;
+    private SelectorBarItem _filterAll = null!, _filterFix = null!, _filterUniversal = null!;
     private Button _addFiles = null!, _addFolder = null!, _remove = null!, _recommendAll = null!;
     private ToggleButton _multiSelect = null!;
     private Button _selectAll = null!;
@@ -36,6 +36,7 @@ partial class MainWindow
 
     // Düzenleyici
     private TextBlock _title = null!, _subtitle = null!;
+    private StackPanel _badges = null!;
     private InfoBar _compatibility = null!;
     private Button _applyRecommended = null!;
     private SelectorBar _tabs = null!;
@@ -66,6 +67,9 @@ partial class MainWindow
     private Slider _crf = null!;
     private TextBlock _crfText = null!, _detected = null!;
     private Button _detect = null!, _reset = null!;
+    private InfoBar _gpuInfo = null!;
+    private ToggleSwitch _useGpu = null!;
+    private TextBlock _gpuNone = null!;
 
     // Alt çubuk
     private Border _actionBar = null!;
@@ -111,46 +115,37 @@ partial class MainWindow
 
     private void InitializeTitleBar()
     {
-        // Sıra AppTheme ile aynıdır.
-        _themeItems =
-        [
-            new RadioMenuFlyoutItem { Text = "Sistem", GroupName = "tema" },
-            new RadioMenuFlyoutItem { Text = "Açık", GroupName = "tema" },
-            new RadioMenuFlyoutItem { Text = "Koyu", GroupName = "tema" },
-        ];
-        _themeButton = Ui.Labeled(new Button
-        {
-            Content = Ui.Icon("\uE793"),
-            Style = SubtleButton(),
-            Flyout = new MenuFlyout { Items = { _themeItems[0], _themeItems[1], _themeItems[2] } },
-        }, "Tema");
-        _settingsButton = Ui.Labeled(new Button { Content = Ui.Icon("\uE713"), Style = SubtleButton() }, "Ayarlar (Ctrl+,)");
+        _theme = new ThemeSwitch(labels: false) { Width = 128 };
+        _settingsButton = Ui.Labeled(new Button { Content = Ui.Icon("\uE713"), Style = SubtleButton() }, T("Ayarlar (Ctrl+,)"));
         _titleBar = new TitleBar
         {
             Title = "Nebula Media Manager",
             IconSource = new ImageIconSource { ImageSource = new BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico"))) },
-            RightHeader = Ui.Row(_themeButton, _settingsButton),
+            RightHeader = Ui.Row(_theme, _settingsButton),
         };
     }
 
     private void InitializeEmptyView()
     {
-        _emptyFiles = new Button { Content = "Dosya seç", Style = AccentButton(), MinWidth = 140, MinHeight = 40 };
-        _emptyFolder = new Button { Content = "Klasör seç", MinWidth = 140, MinHeight = 40 };
+        _emptyFiles = new Button { Content = T("Dosya seç"), Style = AccentButton(), MinWidth = 140, MinHeight = 40 };
+        _emptyFolder = new Button { Content = T("Klasör seç"), MinWidth = 140, MinHeight = 40 };
 
-        var title = Ui.Text("Videolarını buraya bırak", "Title");
+        var title = Ui.Text(T("Videolarını buraya bırak"), "Title");
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        var detail = Ui.Secondary("MKV, MP4, WebM, Opus, MP3 ve daha fazlası. Dosyalar bilgisayarından çıkmaz.");
+        var detail = Ui.Secondary(T("MKV, MP4, WebM, Opus, MP3 ve daha fazlası. Dosyalar bilgisayarından çıkmaz."));
         detail.HorizontalAlignment = HorizontalAlignment.Center;
         var buttons = Ui.Row(_emptyFiles, _emptyFolder);
         buttons.HorizontalAlignment = HorizontalAlignment.Center;
         var features = Ui.Columns(24,
-            (Feature("\uE9D9", "Sorunu gösterir", "Hangi dosyanın neden oynamadığını açıkça yazar."), 1),
-            (Feature("\uE945", "Kodlamadan düzeltir", "Kaliteyi bozmadan, çoğu zaman saniyeler içinde."), 1),
-            (Feature("\uE8EC", "Topluca düzenler", "Etiket, dil ve altyazıları bir kerede değiştirir."), 1));
+            (Feature("\uE9D9", Palette.Blue, T("Sorunu gösterir"), T("Hangi dosyanın neden oynamadığını açıkça yazar.")), 1),
+            (Feature("\uE945", Palette.Orange, T("Kodlamadan düzeltir"), T("Kaliteyi bozmadan, çoğu zaman saniyeler içinde.")), 1),
+            (Feature("\uE8EC", Palette.Teal, T("Topluca düzenler"), T("Etiket, dil ve altyazıları bir kerede değiştirir.")), 1));
         features.Margin = new Thickness(0, 24, 0, 0);
 
-        var content = Ui.Column(16, Ui.Icon("\uE896", 48), title, detail, buttons, features);
+        var hero = Ui.Tile("\uE896", Palette.Violet, 72);
+        hero.CornerRadius = new CornerRadius(20);
+        hero.HorizontalAlignment = HorizontalAlignment.Center;
+        var content = Ui.Column(16, hero, title, detail, buttons, features);
         content.MaxWidth = 720;
         content.Padding = new Thickness(32);
         content.VerticalAlignment = VerticalAlignment.Center;
@@ -169,32 +164,31 @@ partial class MainWindow
         };
     }
 
-    private static StackPanel Feature(string glyph, string title, string text) => Ui.Column(4, new FontIcon
-        { Glyph = glyph, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Left }, Ui.Text(title, "BodyStrong"), Ui.Secondary(text));
+    private static StackPanel Feature(string glyph, Windows.UI.Color color, string title, string text) => Ui.Column(4, Ui.Tile(glyph, color), Ui.Text(title, "BodyStrong"), Ui.Secondary(text));
 
     private void InitializeFileList()
     {
-        _addFiles = Ui.Labeled(new Button { Content = Ui.Icon("\uE710"), Style = SubtleButton() }, "Dosya ekle (Ctrl+O)");
-        _addFolder = Ui.Labeled(new Button { Content = Ui.Icon("\uE8F4"), Style = SubtleButton() }, "Klasör ekle (Ctrl+Shift+O)");
-        _multiSelect = Ui.Labeled(new ToggleButton { Content = Ui.Icon("\uE762"), MinWidth = 40, MinHeight = 40, Background = null, BorderThickness = new Thickness(0) }, "Çoklu seçim");
-        _selectAllText = new TextBlock { Text = "Tümünü seç" };
-        _selectAll = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8B3"), _selectAllText), Style = SubtleButton() }, "Tümünü seç (Ctrl+A)");
-        _remove = Ui.Labeled(new Button { Content = Ui.Icon("\uE74D"), Style = SubtleButton() }, "Listeden kaldır (Delete)");
+        _addFiles = Ui.Labeled(new Button { Content = Ui.Icon("\uE710"), Style = SubtleButton() }, T("Dosya ekle (Ctrl+O)"));
+        _addFolder = Ui.Labeled(new Button { Content = Ui.Icon("\uE8F4"), Style = SubtleButton() }, T("Klasör ekle (Ctrl+Shift+O)"));
+        _multiSelect = Ui.Labeled(new ToggleButton { Content = Ui.Icon("\uE762"), MinWidth = 40, MinHeight = 40, Background = null, BorderThickness = new Thickness(0) }, T("Çoklu seçim"));
+        _selectAllText = new TextBlock { Text = T("Tümünü seç") };
+        _selectAll = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8B3"), _selectAllText), Style = SubtleButton() }, T("Tümünü seç (Ctrl+A)"));
+        _remove = Ui.Labeled(new Button { Content = Ui.Icon("\uE74D"), Style = SubtleButton() }, T("Listeden kaldır (Delete)"));
 
-        _filterAll = new SelectorBarItem { Text = "Tümü" };
-        _filterFix = new SelectorBarItem { Text = "Düzeltilecek" };
-        _filterApproved = new SelectorBarItem { Text = "Onaylı" };
-        _filter = new SelectorBar { Items = { _filterAll, _filterFix, _filterApproved }, SelectedItem = _filterAll };
+        _filterAll = new SelectorBarItem { Text = T("Tümü") };
+        _filterFix = new SelectorBarItem { Text = T("Düzeltilecek") };
+        _filterUniversal = new SelectorBarItem();
+        _filter = new SelectorBar { Items = { _filterAll, _filterFix, _filterUniversal }, SelectedItem = _filterAll };
 
         _files = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(4) };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_files, "Dosyalar");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_files, T("Dosyalar"));
         _recommendAll = new Button
         {
-            Content = Ui.Row(Ui.Icon("\uE735", 14), new TextBlock { Text = "Hepsine önerilen ayarı uygula" }),
+            Content = Ui.Row(Ui.Icon("\uE735", 14), new TextBlock { Text = T("Hepsine önerilen ayarı uygula") }),
             HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40, Margin = new Thickness(8),
         };
 
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_recommendAll, "Hepsine önerilen ayarı uygula");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_recommendAll, T("Hepsine önerilen ayarı uygula"));
 
         var tools = Ui.Row(_addFiles, _addFolder, _remove, _multiSelect, _selectAll);
         tools.Spacing = 0;
@@ -223,19 +217,20 @@ partial class MainWindow
         _title.TextWrapping = TextWrapping.NoWrap;
         _title.TextTrimming = TextTrimming.CharacterEllipsis;
         _subtitle = Ui.Secondary();
-        _applyRecommended = new Button { Content = "Öneriyi uygula" };
+        _badges = Ui.Row();
+        _applyRecommended = new Button { Content = T("Öneriyi uygula") };
         _compatibility = new InfoBar { IsOpen = true, IsClosable = false, ActionButton = _applyRecommended };
 
-        _tabConvert = new SelectorBarItem { Text = "Dönüştür", Icon = Ui.Icon("\uE8AB") };
-        _tabTags = new SelectorBarItem { Text = "Etiketler", Icon = Ui.Icon("\uE8EC") };
-        _tabAdvanced = new SelectorBarItem { Text = "Gelişmiş", Icon = Ui.Icon("\uE9E9") };
+        _tabConvert = new SelectorBarItem { Text = T("Dönüştür"), Icon = Ui.Icon("\uE8AB") };
+        _tabTags = new SelectorBarItem { Text = T("Etiketler"), Icon = Ui.Icon("\uE8EC") };
+        _tabAdvanced = new SelectorBarItem { Text = T("Gelişmiş"), Icon = Ui.Icon("\uE9E9") };
         _tabs = new SelectorBar { Items = { _tabConvert, _tabTags, _tabAdvanced } };
 
         _pageConvert = Page(BuildConvertPage());
         _pageTags = Page(BuildTagsPage());
         _pageAdvanced = Page(BuildAdvancedPage());
 
-        var header = Ui.Column(8, Ui.Column(0, _title, _subtitle), _compatibility, _tabs);
+        var header = Ui.Column(8, Ui.Column(0, _title, _subtitle), _badges, _compatibility, _tabs);
         _editor = new Grid
         {
             RowDefinitions = { new RowDefinition { Height = GridLength.Auto }, new RowDefinition { Height = new GridLength(1, GridUnitType.Star) } },
@@ -252,24 +247,24 @@ partial class MainWindow
     {
         _profiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 142, ItemHeight = 132 };
         // Sıra AudioContainers ve AudioRates ile aynıdır.
-        _audioFormat = Choice("Ses biçimi", "AAC (.m4a)", "MP3", "Opus");
-        _audioRate = Choice("Bit hızı", "Otomatik", "96 kb/s", "128 kb/s", "160 kb/s", "192 kb/s", "256 kb/s", "320 kb/s");
+        _audioFormat = Choice(T("Ses biçimi"), "AAC (.m4a)", "MP3", "Opus");
+        _audioRate = Choice(T("Bit hızı"), T("Otomatik"), "96 kb/s", "128 kb/s", "160 kb/s", "192 kb/s", "256 kb/s", "320 kb/s");
         _audioCard = Ui.Card(Ui.Column(8, Ui.Columns(12, (_audioFormat, 1), (_audioRate, 1)),
-            Ui.Secondary("Kaynak zaten bu biçimdeyse ve bit hızı daha yüksek değilse ses yeniden kodlanmaz.")));
-        _editFormat = Ui.IconButton("\uE70F", "Biçimi düzenle");
-        _deleteFormat = Ui.IconButton("\uE74D", "Biçimi sil");
+            Ui.Secondary(T("Kaynak zaten bu biçimdeyse ve bit hızı daha yüksek değilse ses yeniden kodlanmaz."))));
+        _editFormat = Ui.IconButton("\uE70F", T("Biçimi düzenle"));
+        _deleteFormat = Ui.IconButton("\uE74D", T("Biçimi sil"));
         _customBar = Ui.Row(_editFormat, _deleteFormat);
         _summary = Ui.Text("", "BodyStrong");
         _tree = new StreamTree();
-        _multiNote = Ui.Card(Ui.Text("Birden çok dosya seçili. Hedef, dil ve etiket değişiklikleri hepsine uygulanır. Tek tek akış seçmek için bir dosya seçin."));
+        _multiNote = Ui.Card(Ui.Text(T("Birden çok dosya seçili. Hedef, dil ve etiket değişiklikleri hepsine uygulanır. Tek tek akış seçmek için bir dosya seçin.")));
 
         _languages = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 150, ItemHeight = 40 };
-        _applyLanguages = new Button { Content = "Yalnızca işaretli dilleri tut", MinHeight = 40 };
-        _languageCard = Ui.Card(Ui.Column(8, Ui.Text("Dile göre seç", "BodyStrong"),
-            Ui.Secondary("Ses ve altyazılara uygulanır. Dili belirtilmemiş parçalar korunur."), _languages, _applyLanguages));
+        _applyLanguages = new Button { Content = T("Yalnızca işaretli dilleri tut"), MinHeight = 40 };
+        _languageCard = Ui.Card(Ui.Column(8, Ui.Text(T("Dile göre seç"), "BodyStrong"),
+            Ui.Secondary(T("Ses ve altyazılara uygulanır. Dili belirtilmemiş parçalar korunur.")), _languages, _applyLanguages));
 
         // Düğmeler kartların üstünde: altta kalsalar küçük pencerede görünmezlerdi.
-        var question = Ui.Text("Ne yapmak istiyorsun?", "BodyStrong");
+        var question = Ui.Text(T("Ne yapmak istiyorsun?"), "BodyStrong");
         question.VerticalAlignment = VerticalAlignment.Center;
         var header = Ui.Columns(12, (question, 1), (_customBar, 0));
         header.MinHeight = 40; // düğmeler belirince kartlar kaymaz
@@ -278,26 +273,26 @@ partial class MainWindow
 
     private StackPanel BuildTagsPage()
     {
-        _tagTitle = new TextBox { Header = "Başlık" };
-        _tagArtist = new TextBox { Header = "Sanatçı" };
-        _tagAlbum = new TextBox { Header = "Albüm" };
-        _tagDate = new TextBox { Header = "Tarih" };
-        _tagGenre = new TextBox { Header = "Tür" };
-        _tagTrack = new TextBox { Header = "Parça no" };
-        _tagComment = new TextBox { Header = "Açıklama", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160 };
-        _clean = new CheckBox { Content = "Diğer etiketleri temizle (reklam, encoder, istatistik)" };
-        _id3v1 = new CheckBox { Content = "MP3'e uyumluluk için ID3v1 de yaz" };
-        _musicBrainz = Ui.IconButton("\uE8D6", "Müzik ara");
-        _acoustId = Ui.IconButton("\uE928", "Sesten tanı");
-        _tmdb = Ui.IconButton("\uE8B2", "Film/dizi ara");
+        _tagTitle = new TextBox { Header = T("Başlık") };
+        _tagArtist = new TextBox { Header = T("Sanatçı") };
+        _tagAlbum = new TextBox { Header = T("Albüm") };
+        _tagDate = new TextBox { Header = T("Tarih") };
+        _tagGenre = new TextBox { Header = T("Tür") };
+        _tagTrack = new TextBox { Header = T("Parça no") };
+        _tagComment = new TextBox { Header = T("Açıklama"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160 };
+        _clean = new CheckBox { Content = T("Diğer etiketleri temizle (reklam, encoder, istatistik)") };
+        _id3v1 = new CheckBox { Content = T("MP3'e uyumluluk için ID3v1 de yaz") };
+        _musicBrainz = Ui.IconButton("\uE8D6", T("Müzik ara"));
+        _acoustId = Ui.IconButton("\uE928", T("Sesten tanı"));
+        _tmdb = Ui.IconButton("\uE8B2", T("Film/dizi ara"));
         ToolTipService.SetToolTip(_musicBrainz, "MusicBrainz");
-        ToolTipService.SetToolTip(_acoustId, "AcoustID, API anahtarı gerekir");
-        ToolTipService.SetToolTip(_tmdb, "TMDB, API anahtarı gerekir");
+        ToolTipService.SetToolTip(_acoustId, T("AcoustID, API anahtarı gerekir"));
+        ToolTipService.SetToolTip(_tmdb, T("TMDB, API anahtarı gerekir"));
         _searching = new ProgressRing { IsActive = false, Width = 20, Height = 20 };
 
         return Ui.Column(12,
-            Ui.Card(Ui.Column(8, Ui.Text("Bilgileri otomatik doldur", "BodyStrong"),
-                Ui.Secondary("Sonuçları sen seçersin; İşle'ye basmadan dosyaya yazılmaz."),
+            Ui.Card(Ui.Column(8, Ui.Text(T("Bilgileri otomatik doldur"), "BodyStrong"),
+                Ui.Secondary(T("Sonuçları sen seçersin; İşle'ye basmadan dosyaya yazılmaz.")),
                 Ui.Row(_musicBrainz, _acoustId, _tmdb, _searching))),
             Ui.Card(Ui.Column(12, _tagTitle, Ui.Columns(12, (_tagArtist, 1), (_tagAlbum, 1)),
                 Ui.Columns(12, (_tagDate, 1), (_tagGenre, 1), (_tagTrack, 1)), _tagComment)),
@@ -307,41 +302,45 @@ partial class MainWindow
     private StackPanel BuildAdvancedPage()
     {
         // Sıralar Container, EncodeMode ve Tune ile aynıdır.
-        _target = Choice("Taşıyıcı", "MKV", "MP4", "WebM", "Opus (yalnızca ses)", "AAC / M4A (yalnızca ses)", "MP3 (yalnızca ses)");
-        _mode = Choice("Video ne zaman yeniden kodlansın?", "Yalnızca taşıyıcı gerektirirse", "Önerilen durumlarda", "Her zaman");
-        _crf = new Slider { Header = "Kalite", Minimum = 14, Maximum = 28, StepFrequency = 1, IsThumbToolTipEnabled = false };
+        _target = Choice(T("Taşıyıcı"), "MKV", "MP4", "WebM", T("Opus (yalnızca ses)"), T("AAC / M4A (yalnızca ses)"), T("MP3 (yalnızca ses)"));
+        _mode = Choice(T("Video ne zaman yeniden kodlansın?"), T("Yalnızca taşıyıcı gerektirirse"), T("Önerilen durumlarda"), T("Her zaman"));
+        _crf = new Slider { Header = T("Kalite"), Minimum = 14, Maximum = 28, StepFrequency = 1, IsThumbToolTipEnabled = false };
         _crfText = Ui.Secondary();
-        _preset = Choice("Hız", PresetNames);
-        _tune = Choice("Kaynak türü", "Belirtilmedi", "Film", "Animasyon", "Grenli film");
-        _detect = new Button { Content = "Kaynağı tespit et", VerticalAlignment = VerticalAlignment.Bottom };
+        _preset = Choice(T("Hız"), PresetNames);
+        _tune = Choice(T("Kaynak türü"), T("Belirtilmedi"), T("Film"), T("Animasyon"), T("Grenli film"));
+        _detect = new Button { Content = T("Kaynağı tespit et"), VerticalAlignment = VerticalAlignment.Bottom };
         _detected = Ui.Secondary();
-        _burn = Choice("Görüntüye gömülecek altyazı");
-        _reset = new Button { Content = "Bu dosyanın ayarlarını sıfırla", MinHeight = 40 };
+        _gpuInfo = GpuInfo();
+        _useGpu = new ToggleSwitch { OnContent = T("Ekran kartıyla kodla (hızlı)"), OffContent = T("İşlemciyle kodla (yavaş, daha küçük dosya)") };
+        Ui.Labeled(_useGpu, T("Ekran kartıyla kodla"));
+        _gpuNone = Ui.Secondary(T("Bu bilgisayarın ekran kartı video kodlayamıyor; işlemci kullanılır."));
+        _burn = Choice(T("Görüntüye gömülecek altyazı"));
+        _reset = new Button { Content = T("Bu dosyanın ayarlarını sıfırla"), MinHeight = 40 };
 
         return Ui.Column(12,
-            Ui.Card(Ui.Column(12, Ui.Text("Hedef", "BodyStrong"), _target, _mode)),
-            Ui.Card(Ui.Column(12, Ui.Text("Video kalitesi", "BodyStrong"), Ui.Column(0, _crf, _crfText), _preset, Ui.Columns(8, (_tune, 1), (_detect, 0)), _detected)),
-            Ui.Card(Ui.Column(8, Ui.Text("Altyazıyı göm", "BodyStrong"),
-                Ui.Secondary("Altyazı kapatılamaz hale gelir ve video yeniden kodlanır. Altyazı göstermeyen cihazlar içindir."), _burn)),
+            Ui.Card(Ui.Column(12, Ui.Text(T("Hedef"), "BodyStrong"), _target, _mode)),
+            Ui.Card(Ui.Column(12, Ui.Text(T("Video kodlama"), "BodyStrong"), _gpuInfo, _useGpu, _gpuNone, Ui.Column(0, _crf, _crfText), _preset, Ui.Columns(8, (_tune, 1), (_detect, 0)), _detected)),
+            Ui.Card(Ui.Column(8, Ui.Text(T("Altyazıyı göm"), "BodyStrong"),
+                Ui.Secondary(T("Yalnızca yoğun efektli fansub altyazıları ve altyazı desteklemeyen oynatıcılar için. Altyazı kapatılamaz hâle gelir ve video yeniden kodlanır.")), _burn)),
             _reset);
     }
 
     private void InitializeActionBar()
     {
-        _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 130 };
-        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40, VerticalAlignment = VerticalAlignment.Bottom }, "Çıktı ayarları");
-        _naming = new ComboBox { Header = "Dosya adı", Width = 200 }; // seçenekler MainWindow.Output.cs içinde
-        _overwrite = new ToggleSwitch { OnContent = "Üzerine yaz", OffContent = "Yeni dosya oluştur", VerticalAlignment = VerticalAlignment.Bottom };
-        ToolTipService.SetToolTip(_overwrite, "Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir. Başka klasör veya ad düzeni seçiliyken kullanılamaz.");
+        _outputText = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 150 };
+        _output = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE8DE"), _outputText), MinHeight = 40, VerticalAlignment = VerticalAlignment.Bottom }, T("Çıktı ayarları"));
+        _naming = new ComboBox { Header = T("Dosya adı"), Width = 200 }; // seçenekler MainWindow.Output.cs içinde
+        _overwrite = new ToggleSwitch { OnContent = T("Üzerine yaz"), OffContent = T("Yeni dosya oluştur"), VerticalAlignment = VerticalAlignment.Bottom };
+        ToolTipService.SetToolTip(_overwrite, T("Açıkken, uzantı aynıysa kaynak dosya doğrulandıktan sonra değiştirilir. Başka klasör veya ad düzeni seçiliyken kullanılamaz."));
         _queueText = Ui.Secondary();
         _queueText.VerticalAlignment = VerticalAlignment.Center;
         _start = new Button
         {
-            Content = Ui.Row(Ui.Icon("\uE768"), new TextBlock { Text = "İşle", FontWeight = FontWeights.SemiBold }),
+            Content = Ui.Row(Ui.Icon("\uE768"), new TextBlock { Text = T("İşle"), FontWeight = FontWeights.SemiBold }),
             Style = AccentButton(), MinWidth = 140, MinHeight = 44,
         };
-        Ui.Labeled(_start, "İşle (Ctrl+Enter)");
-        _cancel = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE711"), new TextBlock { Text = "İptal" }), MinWidth = 140, MinHeight = 44 }, "İptal (Esc)");
+        Ui.Labeled(_start, T("İşle (Ctrl+Enter)"));
+        _cancel = Ui.Labeled(new Button { Content = Ui.Row(Ui.Icon("\uE711"), new TextBlock { Text = T("İptal") }), MinWidth = 140, MinHeight = 44 }, T("İptal (Esc)"));
         _progress = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
 
         _runPart = Ui.Columns(16, (_queueText, 1), (_start, 0), (_cancel, 0));

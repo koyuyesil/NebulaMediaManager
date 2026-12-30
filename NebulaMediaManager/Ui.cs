@@ -2,9 +2,25 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
 using NebulaMediaManager.Core;
+using Windows.UI;
 
 namespace NebulaMediaManager;
+
+/// <summary>Uygulamanın renkleri. Hepsi üzerinde beyaz simge veya yazı okunacak koyuluktadır, bu yüzden iki temada da aynıdır.</summary>
+internal static class Palette
+{
+    public static readonly Color Violet = Rgb(0x6D4AE0), Blue = Rgb(0x1F6FD6), Teal = Rgb(0x0B7A75), Orange = Rgb(0xB85A0C), Pink = Rgb(0xC2347A), Slate = Rgb(0x5B6478);
+
+    public static readonly (string Key, Color Color)[] Accent =
+    [
+        ("SystemAccentColor", Violet), ("SystemAccentColorDark1", Rgb(0x5C3CCB)), ("SystemAccentColorDark2", Rgb(0x4A2FAE)), ("SystemAccentColorDark3", Rgb(0x35217F)),
+        ("SystemAccentColorLight1", Rgb(0x8B70F0)), ("SystemAccentColorLight2", Rgb(0xA996F8)), ("SystemAccentColorLight3", Rgb(0xCEC3FD)),
+    ];
+
+    private static Color Rgb(int value) => Color.FromArgb(255, (byte)(value >> 16), (byte)(value >> 8), (byte)value);
+}
 
 internal enum Tone { Neutral, Success, Info, Caution, Critical }
 
@@ -62,9 +78,30 @@ internal static class Ui
         };
     }
 
+    /// <summary>Renkli zeminde beyaz simge.</summary>
+    public static Border Tile(string glyph, Color color, double size = 32) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(color), HorizontalAlignment = HorizontalAlignment.Left,
+        Child = new FontIcon { Glyph = glyph, FontSize = size / 2, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) },
+    };
+
+    /// <summary>Dosyanın neyle uyumlu olduğunu gösteren etiketler: DXVA ve Web.</summary>
+    public static IEnumerable<Border> Badges(Compatibility c)
+    {
+        if (c.Dxva) yield return Badge("DXVA", Palette.Violet, T("Ekran kartı videoyu donanımla çözer (DXVA): H.264, 8-bit, level 4.1 sınırları içinde"));
+        if (c.Web) yield return Badge("Web", Palette.Teal, T("Güncel tarayıcılarda doğrudan oynar"));
+    }
+
+    private static Border Badge(string text, Color color, string meaning) => Labeled(new Border
+    {
+        Background = new SolidColorBrush(color), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2),
+        VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+        Child = new TextBlock { Text = text, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) },
+    }, $"{text}: {meaning}");
+
     public static Tone ToneOf(CompatibilityStatus status) => status switch
     {
-        CompatibilityStatus.Approved => Tone.Success,
+        CompatibilityStatus.Universal => Tone.Success,
         CompatibilityStatus.FixWithoutEncoding => Tone.Info,
         CompatibilityStatus.Partial => Tone.Caution,
         _ => Tone.Critical,
@@ -115,14 +152,19 @@ internal static class Ui
 internal static class Describe
 {
     public static string Language(string code) =>
-        code == "" ? "Dil belirtilmemiş" : System.Globalization.CultureInfo.GetCultureInfo(code).DisplayName;
+        code == "" ? T("Dil belirtilmemiş") : System.Globalization.CultureInfo.GetCultureInfo(code).DisplayName;
 
-    public static string Format(MediaStream s) => s.Format switch { "AVC" => "H.264", "HEVC" => "H.265", "SubRip" => "SRT", "Timed Text" => "Metin", _ => s.Format };
+    public static string Format(MediaStream s) => s.Format switch { "AVC" => "H.264", "HEVC" => "H.265", "SubRip" => "SRT", "Timed Text" => T("Metin"), _ => s.Format };
+
+    private static string Channels(int n) => n switch { 1 => "mono", 2 => "stereo", 6 => "5.1", 8 => "7.1", _ => F($"{n} kanal") };
+
+    /// <summary>Türkçede %45, İngilizcede 45%.</summary>
+    public static string Percent(double fraction) => fraction.ToString("P0", System.Globalization.CultureInfo.CurrentUICulture);
 
     public static string Stream(MediaStream s) => s.Type switch
     {
         StreamType.Video => $"{Format(s)} {s.Profile} · {s.Width}×{s.Height} · {s.Fps:0.##} fps" + (s.BitDepth > 8 ? $" · {s.BitDepth}-bit" : "") + (s.Hdr ? " · HDR" : ""),
-        StreamType.Audio => $"{Format(s)} · {s.Channels switch { 1 => "mono", 2 => "stereo", 6 => "5.1", 8 => "7.1", var n => $"{n} kanal" }}",
+        StreamType.Audio => $"{Format(s)} · {Channels(s.Channels)}",
         _ => Format(s) + (s.ExternalPath is null ? "" : $" · {Path.GetFileName(s.ExternalPath)}"),
     };
 
@@ -132,8 +174,8 @@ internal static class Describe
         if (f.Video is { } v) parts.Add($"{v.Height}p {Format(v)}");
         int audio = f.Of(StreamType.Audio).Count(), subtitles = f.Of(StreamType.Subtitle).Count();
         if (f.Video is null && f.Of(StreamType.Audio).FirstOrDefault() is { } a) parts.Add(Stream(a));
-        else if (audio > 0) parts.Add($"{audio} ses");
-        if (subtitles > 0) parts.Add($"{subtitles} altyazı");
+        else if (audio > 0) parts.Add(F($"{audio} ses"));
+        if (subtitles > 0) parts.Add(F($"{subtitles} altyazı"));
         parts.Add(f.Duration.ToString(f.Duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss"));
         try { parts.Add(Size(new FileInfo(f.Path).Length)); } catch (IOException) { }
         return string.Join(" · ", parts);
@@ -142,25 +184,27 @@ internal static class Describe
     private static string Size(long bytes) => bytes switch
         { >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GB", >= 1 << 20 => $"{bytes / (double)(1 << 20):0} MB", _ => $"{bytes / 1024.0:0} KB" };
 
-    public static string Remaining(TimeSpan t) => t.TotalMinutes < 1 ? "1 dakikadan az kaldı"
-        : t.TotalHours < 1 ? $"yaklaşık {Math.Ceiling(t.TotalMinutes):0} dakika kaldı" : $"yaklaşık {(int)t.TotalHours} saat {t.Minutes} dakika kaldı";
+    public static string Remaining(TimeSpan t) => t.TotalMinutes < 1 ? T("1 dakikadan az kaldı")
+        : t.TotalHours < 1 ? F($"yaklaşık {Math.Ceiling(t.TotalMinutes):0} dakika kaldı") : F($"yaklaşık {(int)t.TotalHours} saat {t.Minutes} dakika kaldı");
 
     public static string Quality(int crf) => $"CRF {crf} · " + crf switch
-        { <= 17 => "çok yüksek kalite, büyük dosya", <= 21 => "yüksek kalite (önerilen)", <= 24 => "iyi kalite, küçük dosya", _ => "düşük kalite, en küçük dosya" };
+        { <= 17 => T("çok yüksek kalite, büyük dosya"), <= 21 => T("yüksek kalite (önerilen)"), <= 24 => T("iyi kalite, küçük dosya"), _ => T("düşük kalite, en küçük dosya") };
 
     public static string Container(Container c) => c switch
     {
         Core.Container.Mkv => "MKV", Core.Container.Mp4 => "MP4", Core.Container.WebM => "WebM",
-        Core.Container.M4a => "AAC / M4A (yalnızca ses)", Core.Container.Mp3 => "MP3 (yalnızca ses)", _ => "Opus (yalnızca ses)",
+        Core.Container.M4a => T("AAC / M4A (yalnızca ses)"), Core.Container.Mp3 => T("MP3 (yalnızca ses)"), _ => T("Opus (yalnızca ses)"),
     };
 
+    public static string CodecName(VideoCodec c) => c switch { VideoCodec.H264 => "H.264", VideoCodec.H265 => "H.265", _ => Formats.FormatName(c) };
+
     public static string Codec(VideoCodec c) => c switch
-        { VideoCodec.H264 => "H.264 (en uyumlu)", VideoCodec.H265 => "H.265 (daha küçük)", VideoCodec.Av1 => "AV1 (en küçük)", VideoCodec.Vp9 => "VP9", _ => "Uyuyorsa kopyala" };
+        { VideoCodec.H264 => T("H.264 (en uyumlu)"), VideoCodec.H265 => T("H.265 (daha küçük)"), VideoCodec.Av1 => T("AV1 (en küçük)"), VideoCodec.Vp9 => "VP9", _ => T("Uyuyorsa kopyala") };
 
     public static string Codec(AudioCodec c, Container container) => c switch
     {
         AudioCodec.Auto when container.IsAudio() => container switch { Core.Container.M4a => "AAC", Core.Container.Mp3 => "MP3", _ => "Opus" },
-        AudioCodec.Auto => "Uyuyorsa kopyala", AudioCodec.Ac3 => "AC-3 (Dolby Digital)", AudioCodec.Flac => "FLAC (kayıpsız)", _ => Formats.FormatName(c),
+        AudioCodec.Auto => T("Uyuyorsa kopyala"), AudioCodec.Ac3 => "AC-3 (Dolby Digital)", AudioCodec.Flac => T("FLAC (kayıpsız)"), _ => Formats.FormatName(c),
     };
 
     /// <summary>Kart açıklaması: "MP4 · H.265 · 720p · AAC 128k"</summary>
@@ -169,7 +213,7 @@ internal static class Describe
         var parts = new List<string> { ContainerRules.Extension(f.Target)[1..].ToUpperInvariant() };
         if (!f.Target.IsAudio())
         {
-            if (f.Video != VideoCodec.Auto) parts.Add(f.Video switch { VideoCodec.H264 => "H.264", VideoCodec.H265 => "H.265", _ => Formats.FormatName(f.Video) });
+            if (f.Video != VideoCodec.Auto) parts.Add(CodecName(f.Video));
             if (f.MaxHeight > 0) parts.Add($"{f.MaxHeight}p");
         }
         var audio = $"{(f.Audio == AudioCodec.Auto ? "" : Formats.FormatName(f.Audio))} {(f.AudioKbps > 0 ? $"{f.AudioKbps}k" : "")}".Trim();
@@ -177,13 +221,13 @@ internal static class Describe
         return string.Join(" · ", parts);
     }
 
-    public static (string Title, string Detail, string Glyph) Profile(Profile p) => p switch
+    public static (string Title, string Detail, string Glyph, Color Color) Profile(Profile p) => p switch
     {
-        Core.Profile.QuickFix => ("Hızlı düzelt", "MP4 yapar, videoyu yeniden kodlamaz", "\uE945"),
-        Core.Profile.PlayAnywhere => ("Her yerde oynat", "MP4, yalnızca gerekiyorsa kodlar", "\uE7F4"),
-        Core.Profile.Archive => ("Arşivle", "MKV, akışları aynen saklar", "\uE7B8"),
-        Core.Profile.Web => ("Web için", "WebM, gerekirse VP9 ve Opus", "\uE774"),
-        Core.Profile.AudioOnly => ("Yalnızca ses", "AAC, MP3 veya Opus dosyası", "\uE8D6"),
-        _ => ("Etiketleri düzenle", "Ses verisine dokunmaz", "\uE8EC"),
+        Core.Profile.QuickFix => (T("Hızlı düzelt"), T("MP4 yapar, videoyu yeniden kodlamaz"), "\uE945", Palette.Orange),
+        Core.Profile.PlayAnywhere => (T("Her yerde oynat"), T("MP4, yalnızca gerekiyorsa kodlar"), "\uE7F4", Palette.Blue),
+        Core.Profile.Archive => (T("Arşivle"), T("MKV, akışları aynen saklar"), "\uE7B8", Palette.Violet),
+        Core.Profile.Web => (T("Web için"), T("WebM, gerekirse VP9 ve Opus"), "\uE774", Palette.Teal),
+        Core.Profile.AudioOnly => (T("Yalnızca ses"), T("AAC, MP3 veya Opus dosyası"), "\uE8D6", Palette.Pink),
+        _ => (T("Etiketleri düzenle"), T("Ses verisine dokunmaz"), "\uE8EC", Palette.Slate),
     };
 }

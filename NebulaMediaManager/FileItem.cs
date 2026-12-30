@@ -27,25 +27,28 @@ internal sealed class FileItem
     public string GoalText => Job.CustomName ?? (Profile is { } p ? Describe.Profile(p).Title : "");
     public Profile? Recommended => Profiles.Recommend(Job.File, Compatibility);
     /// <summary>Kullanıcı bir şey değiştirmediyse yapılacak iş yok.</summary>
-    public bool NothingToDo => !Edited && (TagsOnly || Compatibility.Status == CompatibilityStatus.Approved);
-    public bool NeedsAttention => Compatibility.Status != CompatibilityStatus.Approved;
+    public bool NothingToDo => !Edited && (TagsOnly || Compatibility.Status == CompatibilityStatus.Universal);
+    public bool NeedsAttention => Compatibility.Status != CompatibilityStatus.Universal;
 
     public string StatusText => Compatibility.Status switch
     {
-        CompatibilityStatus.Approved => "Onaylı",
-        CompatibilityStatus.FixWithoutEncoding => "Kodlamadan düzelir",
-        CompatibilityStatus.Partial => "Kısmen uyumlu",
-        _ => "Encode önerilir",
+        CompatibilityStatus.Universal => T("Evrensel uyumlu"),
+        CompatibilityStatus.FixWithoutEncoding => T("Kodlamadan düzelir"),
+        CompatibilityStatus.Partial => T("Kısmen uyumlu"),
+        _ => T("Encode önerilir"),
     };
 
     private void Load(MediaFile file)
     {
-        Job = new Job(file);
+        Job = new Job(file) { Gpu = Job?.Gpu };
         Compatibility = CompatibilityChecker.Check(file);
         TagsOnly = file.Video is null;
         // Ses etiketleri yerinde değişir; ek alanlar ancak kullanıcı isterse silinir.
         Job.CleanTags = !TagsOnly;
     }
+
+    /// <summary>Uyumluluk gerekçeleri üretildikleri dilde saklanır; dil değişince yenilenir.</summary>
+    public void Relocalize() => Compatibility = CompatibilityChecker.Check(Job.File);
 
     public void Reset()
     {
@@ -92,7 +95,7 @@ internal sealed class FileItem
 
     public void ShowProgress(double value)
     {
-        (Progress, Status) = (value, $"%{value * 100:0}");
+        (Progress, Status) = (value, Describe.Percent(value));
         Changed?.Invoke();
     }
 

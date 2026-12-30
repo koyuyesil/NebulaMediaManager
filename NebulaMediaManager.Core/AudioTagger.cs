@@ -56,7 +56,7 @@ public static class AudioTagger
 
     private static void RemoveIfPresent(string path, TagType type) => new Track(path, Options).Remove(type, null, Options);
 
-    private static void Check(bool ok) { if (!ok) throw new IOException("Etiket yazılamadı."); }
+    private static void Check(bool ok) { if (!ok) throw new IOException(T("Etiket yazılamadı.")); }
 
     /// <summary>Özgün dosya, kopyadaki işlem başarıyla bitince değişir.</summary>
     private static void Modify(string path, Action<string> action)

@@ -5,7 +5,7 @@ namespace NebulaMediaManager.Core;
 /// <summary>Tek işi güvenle çalıştırır: geçici dosyaya yazar, doğrular, sonra yerine taşır.</summary>
 public static class JobRunner
 {
-    /// <returns>Oluşan dosyanın yolu.</returns>
+    /// <returns>Oluşan dosyanın yolu. Ekran kartı kodlayamadıysa job.Gpu null olur.</returns>
     public static async Task<string> RunAsync(Job job, string? outputFolder, bool overwrite,
         IProgress<double>? progress = null, CancellationToken ct = default, NameFormat? name = null, int number = 1, int total = 1)
     {
@@ -23,10 +23,13 @@ public static class JobRunner
         {
             var cover = job.KeepCover ? await ExtractCoverAsync(job.File, temp.FullName, ct) : null;
             var subtitles = PrepareSubtitles(job, temp.FullName);
-            var args = FfmpegCommandBuilder.Build(job, partial, cover, subtitles);
-            await Ffmpeg.RunAsync(args, job.File.Duration, progress, ct);
-            if (job.Target == Container.Opus && cover is not null) AudioTagger.SetCover(partial, cover);
-            await VerifyAsync(job, partial, ct);
+            try { await EncodeAsync(); }
+            catch (FfmpegException) when (JobSummary.Of(job).OnGpu)
+            {
+                // Kart bu boyutu veya 10-bit'i kabul etmeyebilir, sürücü meşgul olabilir; iş yarım kalmaz, işlemciye geçilir.
+                job.Gpu = null;
+                await EncodeAsync();
+            }
             if (OutputName.UsesCrc(OutputName.Choose(job, name)))
             {
                 var crc = await OutputName.Crc32Async(partial, ct);
@@ -36,6 +39,13 @@ public static class JobRunner
             if (!(overwrite && replacesSource)) final = Unique(final);
             File.Move(partial, final, overwrite: overwrite && replacesSource);
             return final;
+
+            async Task EncodeAsync()
+            {
+                await Ffmpeg.RunAsync(FfmpegCommandBuilder.Build(job, partial, cover, subtitles), job.File.Duration, progress, ct);
+                if (job.Target == Container.Opus && cover is not null) AudioTagger.SetCover(partial, cover);
+                await VerifyAsync(job, partial, ct);
+            }
         }
         finally
         {
@@ -74,13 +84,14 @@ public static class JobRunner
         foreach (var type in Enum.GetValues<StreamType>())
         {
             int want = expected.Count(e => e.Choice.Source.Type == type), got = result.Of(type).Count();
-            if (want != got) throw new FfmpegException($"Doğrulama başarısız: {want} {type} akışı beklenirken {got} bulundu.");
+            var name = type switch { StreamType.Video => T("Video"), StreamType.Audio => T("Ses"), _ => T("Altyazı") };
+            if (want != got) throw new FfmpegException(F($"Doğrulama başarısız. {name}: {want} akış beklenirken {got} bulundu."));
         }
         // Altyazı sürenin sonunu uzatabilir; yalnızca kısalma hatadır.
         var tolerance = TimeSpan.FromSeconds(Math.Max(2, job.File.Duration.TotalSeconds * 0.02));
         bool allMain = job.Choices.Where(c => c.Source.Type != StreamType.Subtitle).All(c => c.Selected);
         if (allMain && !job.Target.IsAudio() && result.Duration + tolerance < job.File.Duration)
-            throw new FfmpegException($"Doğrulama başarısız: süre {job.File.Duration:g} yerine {result.Duration:g}.");
+            throw new FfmpegException(F($"Doğrulama başarısız: süre {job.File.Duration:g} yerine {result.Duration:g}."));
     }
 
     /// <summary>Dönüştürmeden, dosyayı bulunduğu klasörde düzene göre yeniden adlandırır.</summary>

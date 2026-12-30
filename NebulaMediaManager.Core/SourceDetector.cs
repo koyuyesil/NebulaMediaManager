@@ -18,10 +18,10 @@ public static partial class SourceDetector
 
     public static async Task<SourceGuess> DetectAsync(MediaFile file, CancellationToken ct = default)
     {
-        var video = file.Video ?? throw new InvalidOperationException("Dosyada video yok.");
+        var video = file.Video ?? throw new InvalidOperationException(T("Dosyada video yok."));
         // x264 ayarları dosyada yazıyorsa kullanılan tune deblock değerinden anlaşılır.
-        if (video.EncoderSettings.Contains("deblock=1:1:1")) return new(Tune.Animation, "x264 kaydı: animation", 0, 0, 0);
-        if (video.EncoderSettings.Contains("deblock=1:-2:-2")) return new(Tune.Grain, "x264 kaydı: grain", 0, 0, 0);
+        if (video.EncoderSettings.Contains("deblock=1:1:1")) return new(Tune.Animation, T("x264 kaydı: animation"), 0, 0, 0);
+        if (video.EncoderSettings.Contains("deblock=1:-2:-2")) return new(Tune.Grain, T("x264 kaydı: grain"), 0, 0, 0);
 
         var flat = new List<double>();
         var noise = new List<double>();
@@ -36,16 +36,16 @@ public static partial class SourceDetector
                 $"scale='max(iw,{W})':'max(ih,{H})',crop={W}:{H},format=gray", "-f", "rawvideo", "-"], ct);
             Measure(raw, flat, noise, ref repeated, ref compared);
         }
-        if (flat.Count == 0) return new(Tune.None, "Örnek kare okunamadı", 0, 0, 0);
+        if (flat.Count == 0) return new(Tune.None, T("Örnek kare okunamadı"), 0, 0, 0);
         return Classify(file.Name, flat.Average(), compared == 0 ? 0 : (double)repeated / compared, noise.Average());
     }
 
     public static SourceGuess Classify(string fileName, double flat, double repeats, double noise)
     {
         int anime = (AnimeName().IsMatch(fileName) ? 2 : 0) + (flat > 0.5 && noise < 1 ? 1 : 0) + (repeats > 0.25 ? 1 : 0);
-        var numbers = $"düz alan %{flat * 100:0}, tekrar %{repeats * 100:0}, gren {noise:0.0}";
-        var (tune, label) = anime >= 2 ? (Tune.Animation, "Animasyon")
-            : noise > 3.5 ? (Tune.Grain, "Grenli film") : (Tune.Film, "Film/canlı çekim");
+        var numbers = F($"düz alan %{flat * 100:0}, tekrar %{repeats * 100:0}, gren {noise:0.0}");
+        var (tune, label) = anime >= 2 ? (Tune.Animation, T("Animasyon"))
+            : noise > 3.5 ? (Tune.Grain, T("Grenli film")) : (Tune.Film, T("Film/canlı çekim"));
         return new(tune, $"{label} ({numbers})", flat, repeats, noise);
     }
 

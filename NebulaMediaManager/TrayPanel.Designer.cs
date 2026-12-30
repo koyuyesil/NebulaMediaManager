@@ -15,36 +15,23 @@ partial class TrayPanel
     private TextBlock _status = null!;
     private ProgressBar _progress = null!;
     private Button _show = null!, _addFiles = null!, _start = null!, _cancel = null!, _settings = null!, _exit = null!;
-    private RadioButton[] _themes = null!;
+    private ThemeSwitch _theme = null!;
 
     private void InitializeComponent()
     {
-        Title = "Nebula tepsi menüsü";
+        Title = T("Nebula tepsi menüsü");
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
         _status = new TextBlock { Opacity = 0.7, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         _progress = new ProgressBar { Maximum = 1, Margin = new Thickness(8, 4, 8, 4) };
-        _show = MenuButton("Pencereyi göster", Symbol.NewWindow);
-        _addFiles = MenuButton("Dosya ekle", Symbol.OpenFile);
-        _start = MenuButton("İşle", Symbol.Play);
-        _cancel = MenuButton("İptal", Symbol.Cancel);
-        _settings = MenuButton("Ayarlar", Symbol.Setting);
-        _exit = MenuButton("Çıkış", Symbol.Cancel);
+        _show = MenuButton(T("Pencereyi göster"), Symbol.NewWindow);
+        _addFiles = MenuButton(T("Dosya ekle"), Symbol.OpenFile);
+        _start = MenuButton(T("İşle"), Symbol.Play);
+        _cancel = MenuButton(T("İptal"), Symbol.Cancel);
+        _settings = MenuButton(T("Ayarlar"), Symbol.Setting);
+        _exit = MenuButton(T("Çıkış"), Symbol.Cancel);
 
-        // Sıra AppTheme ile aynıdır.
-        _themes =
-        [
-            new RadioButton { Content = "Sistem", GroupName = "tema", MinWidth = 0 },
-            new RadioButton { Content = "Açık", GroupName = "tema", MinWidth = 0 },
-            new RadioButton { Content = "Koyu", GroupName = "tema", MinWidth = 0 },
-        ];
-        var themes = new Grid { Margin = new Thickness(12, 4, 0, 4) };
-        for (int i = 0; i < _themes.Length; i++)
-        {
-            themes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(_themes[i], i);
-            themes.Children.Add(_themes[i]);
-        }
+        _theme = new ThemeSwitch(labels: true) { Margin = new Thickness(8, 4, 8, 4) };
 
         _panel = new StackPanel
         {
@@ -67,7 +54,7 @@ partial class TrayPanel
                 new MenuFlyoutSeparator(),
                 _show, _addFiles, _start, _cancel,
                 new MenuFlyoutSeparator(),
-                themes,
+                _theme,
                 new MenuFlyoutSeparator(),
                 _settings, _exit,
             },

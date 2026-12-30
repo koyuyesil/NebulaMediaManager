@@ -14,7 +14,7 @@ internal sealed partial class FileCard : Grid
     private readonly Image _image = new() { Stretch = Stretch.UniformToFill };
     private readonly TextBlock _name = Ui.Text("", "BodyStrong");
     private readonly TextBlock _status = Ui.Secondary();
-    private readonly StackPanel _badges = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly StackPanel _badges = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly ProgressBar _progress = new() { Maximum = 1, Margin = new Thickness(0, 4, 0, 0) };
     private bool _hasImage;
 
@@ -39,8 +39,7 @@ internal sealed partial class FileCard : Grid
         _name.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
         _status.TextWrapping = TextWrapping.NoWrap;
-        _status.VerticalAlignment = VerticalAlignment.Center;
-        var text = Ui.Column(4, _name, Ui.Secondary(Describe.File(item.Job.File)), _badges, _progress);
+        var text = Ui.Column(4, _name, Ui.Secondary(Describe.File(item.Job.File)), _badges, _status, _progress);
         SetColumn(text, 1);
         Children.Add(text);
         Refresh();
@@ -53,14 +52,15 @@ internal sealed partial class FileCard : Grid
         _name.Text = Item.Job.File.Name; // yeniden adlandırılmış olabilir
         ToolTipService.SetToolTip(_name, Item.Job.File.Path);
         _badges.Children.Clear();
-        _badges.Children.Add(Item.Done ? Ui.Chip("Tamamlandı", Tone.Success) : Item.Failed ? Ui.Chip("Hata", Tone.Critical)
-            : Item.Progress is not null ? Ui.Chip("İşleniyor", Tone.Info) : Ui.Chip(Item.StatusText, Ui.ToneOf(Item.Compatibility.Status)));
+        _badges.Children.Add(Item.Done ? Ui.Chip(T("Tamamlandı"), Tone.Success) : Item.Failed ? Ui.Chip(T("Hata"), Tone.Critical)
+            : Item.Progress is not null ? Ui.Chip(T("İşleniyor"), Tone.Info) : Ui.Chip(Item.StatusText, Ui.ToneOf(Item.Compatibility.Status)));
+        if (!Item.Done) foreach (var b in Ui.Badges(Item.Compatibility)) _badges.Children.Add(b); // işlenen dosyada kaynağın etiketi yanıltır
         _status.Text = Item.Status != "" ? Item.Status : Item.GoalText != "" && !Item.NothingToDo ? "→ " + Item.GoalText : "";
         ToolTipService.SetToolTip(_status, _status.Text == "" ? null : _status.Text);
-        _badges.Children.Add(_status);
+        _status.Visibility = _status.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         _progress.Visibility = Item.Progress is null ? Visibility.Collapsed : Visibility.Visible;
         _progress.Value = Item.Progress ?? 0;
-        AutomationProperties.SetName(this, $"{Item.Job.File.Name}, {Item.StatusText}, {_status.Text}");
+        AutomationProperties.SetName(this, $"{Item.Job.File.Name}, {Item.StatusText}{(Item.Compatibility.Dxva ? ", DXVA" : "")}{(Item.Compatibility.Web ? ", Web" : "")}, {_status.Text}");
         if (!_hasImage && Item.Thumbnail is { } bytes) { _hasImage = true; _ = LoadImageAsync(bytes); }
     }
 

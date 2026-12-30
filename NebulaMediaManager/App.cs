@@ -37,6 +37,8 @@ public sealed partial class App : Application, IXamlMetadataProvider
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        // Vurgu rengi uygulama simgesiyle uyumlu mordur; düğme, geçiş ve seçimlerin hepsi buradan türer.
+        foreach (var (key, color) in Palette.Accent) Resources[key] = color;
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         _window = new MainWindow(Environment.GetCommandLineArgs().Skip(1).ToArray());
         _window.Activate();

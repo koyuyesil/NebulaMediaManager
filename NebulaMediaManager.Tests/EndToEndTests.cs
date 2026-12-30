@@ -80,7 +80,7 @@ public sealed class RemuxTests : MediaTest
         Assert.Equal("tur", o.Streams[1].Language); Assert.Equal("Türkçe", o.Streams[1].Title);
         Assert.Equal(2, o.ChapterCount); Assert.True(o.CoverIndex > 0);
         Assert.Contains("Iki", (await Ffmpeg.CaptureAsync(["-i", path])).Log);
-        Assert.Equal(CompatibilityStatus.Approved, CompatibilityChecker.Check(o).Status);
+        Assert.Equal(CompatibilityStatus.Universal, CompatibilityChecker.Check(o).Status);
         Assert.Contains(progress, p => p > 0.9);
         Assert.Empty(Directory.GetFiles(_dir, ".nebula-*"));
     }
@@ -118,7 +118,7 @@ public sealed class EncodeTests : MediaTest
         var burned = new Job(f) { Mode = EncodeMode.IfRecommended, BurnSubtitle = f.Streams[3] };
         var a = await JobRunner.RunAsync(plain, P("a"), false);
         var b = await JobRunner.RunAsync(burned, P("b"), false);
-        Assert.Equal(CompatibilityStatus.Approved, CompatibilityChecker.Check(await MediaAnalyzer.AnalyzeAsync(a)).Status);
+        Assert.Equal(CompatibilityStatus.Universal, CompatibilityChecker.Check(await MediaAnalyzer.AnalyzeAsync(a)).Status);
         // Altyazı alt bölgeyi değiştirmeli, üst bölgeyi neredeyse aynı bırakmalı.
         double top = await Psnr(a, b, "0"), bottom = await Psnr(a, b, "2*ih/3");
         Assert.True(top - bottom > 8, $"üst {top:0.0} dB, alt {bottom:0.0} dB");

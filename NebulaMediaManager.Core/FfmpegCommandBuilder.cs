@@ -13,7 +13,7 @@ public static class FfmpegCommandBuilder
         var file = job.File;
         var compatibility = CompatibilityChecker.Check(file);
         var streams = Select(job, compatibility);
-        if (streams.Count == 0) throw new InvalidOperationException("Hedefe taşınacak akış seçilmedi.");
+        if (streams.Count == 0) throw new InvalidOperationException(T("Hedefe taşınacak akış seçilmedi."));
 
         var args = new List<string> { "-y" };
         if (file.ContainerFormat is "AVI" or "MPEG-TS" or "MPEG-PS") args.AddRange(["-fflags", "+genpts"]);
@@ -131,6 +131,20 @@ public static class FfmpegCommandBuilder
         if (height < s.Height - 1) filters.Add($"scale={width}:{height}");
         else if (s.Width % 2 != 0 || s.Height % 2 != 0) filters.Add("crop=trunc(iw/2)*2:trunc(ih/2)*2");
 
+        // H.265 ve AV1 10-bit kaynağı (HDR dahil) olduğu gibi taşıyabilir.
+        var format = Formats.CodecOf(codec);
+        bool tenBit = s.BitDepth > 8 && format is (VideoCodec.H265 or VideoCodec.Av1);
+        if (format == VideoCodec.H264)
+        {
+            var output = s with { Width = width, Height = height };
+            double fps = s.Fps;
+            while (output.Macroblocks * fps > CompatibilityChecker.MaxMacroblocksPerSecond) fps /= 2;
+            if (fps != s.Fps) filters.Add($"fps={fps.ToString("0.#####", CultureInfo.InvariantCulture)}");
+        }
+        if (format == VideoCodec.H265 && job.Target == Container.Mp4) args.AddRange([$"-tag:{spec}", "hvc1"]);
+        if (filters.Count > 0) args.AddRange([$"-filter:{spec}", string.Join(',', filters)]);
+        if (GpuEncoder.Is(codec)) { args.AddRange(GpuEncoder.Arguments(spec, codec, job.Crf, job.Preset, tenBit)); return; }
+
         // Aynı görsel kalite için her kodlayıcının CRF ölçeği kaydırılır.
         switch (codec)
         {
@@ -146,13 +160,9 @@ public static class FfmpegCommandBuilder
                 args.AddRange([$"-crf:{spec}", (job.Crf + 2).ToString(), $"-preset:{spec}", job.Preset]);
                 // x265'te "film" ayarı yoktur.
                 if (job.Tune is Tune.Animation or Tune.Grain) args.AddRange([$"-tune:{spec}", job.Tune.ToString().ToLowerInvariant()]);
-                if (job.Target == Container.Mp4) args.AddRange([$"-tag:{spec}", "hvc1"]);
                 break;
             default:
                 var output = s with { Width = width, Height = height };
-                double fps = s.Fps;
-                while (output.Macroblocks * fps > CompatibilityChecker.MaxMacroblocksPerSecond) fps /= 2;
-                if (fps != s.Fps) filters.Add($"fps={fps.ToString("0.#####", CultureInfo.InvariantCulture)}");
                 args.AddRange([$"-preset:{spec}", job.Preset, $"-crf:{spec}", job.Crf.ToString(),
                     $"-profile:{spec}", "high", $"-level:{spec}", "4.1",
                     $"-refs:{spec}", Math.Min(CompatibilityChecker.MaxRefs(output), 5).ToString(),
@@ -160,10 +170,7 @@ public static class FfmpegCommandBuilder
                 if (job.Tune != Tune.None) args.AddRange([$"-tune:{spec}", job.Tune.ToString().ToLowerInvariant()]);
                 break;
         }
-        // H.265 ve AV1 10-bit kaynağı (HDR dahil) olduğu gibi taşıyabilir.
-        bool tenBit = s.BitDepth > 8 && (codec is "libx265" or "libsvtav1");
         args.AddRange([$"-pix_fmt:{spec}", tenBit ? "yuv420p10le" : "yuv420p"]);
-        if (filters.Count > 0) args.AddRange([$"-filter:{spec}", string.Join(',', filters)]);
     }
 
     /// <summary>Kodlanan görüntünün boyutu. Hiçbir zaman büyütmez; H.264'te level 4.1 sınırını aşmaz.</summary>
@@ -171,7 +178,7 @@ public static class FfmpegCommandBuilder
     {
         double scale = job.MaxHeight > 0 && s.Height > job.MaxHeight ? (double)job.MaxHeight / s.Height : 1;
         var size = Even(scale);
-        if (codec == "libx264" && (s with { Width = size.Width, Height = size.Height }).Macroblocks > CompatibilityChecker.MaxFrameMacroblocks)
+        if (Formats.CodecOf(codec) == VideoCodec.H264 && (s with { Width = size.Width, Height = size.Height }).Macroblocks > CompatibilityChecker.MaxFrameMacroblocks)
             size = Even(Math.Min(1920.0 / s.Width, 1080.0 / s.Height));
         return size;
 

@@ -13,6 +13,10 @@
     <PackageReference Include="z440.atl.core" Version="8.2.0" />
   </ItemGroup>
   <ItemGroup>
+    <Using Include="NebulaMediaManager.Core.Loc" Static="true" />
+    <None Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="..\tools\ffmpeg\ffmpeg.exe" Link="ffmpeg.exe" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\tools\ffmpeg\LICENSE" Link="ffmpeg-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -43,6 +43,13 @@
 - [x] Çıktı klasörü ve etikete göre dosya adı, etiketsiz dosyaya yedek düzen
 - [x] Her uzantı için örnek dosya
 
+## Aşama 9 – Etiketler, ekran kartı ve diller
+- [x] "Evrensel uyumlu" durumu, DXVA ve Web etiketleri
+- [x] Ekran kartıyla kodlama (NVENC, Quick Sync, AMF) ve işlemciye geri dönüş
+- [ ] Ekran kartı kodlamasının gerçek NVIDIA, Intel ve AMD kartlarında denenmesi
+- [x] Türkçe ve İngilizce arayüz
+- [x] Renkli görünüm, kaydırmalı tema düğmesi
+
 ## Kilometre taşı (karar verilmedi) – Web siteleri için kodlama API'si
 Eklenip eklenmeyeceği belli değil. Hedef: aynı Windows bilgisayardaki PHP sitelerine yüklenen videoları
 paralel kodlayıp tek biçime (WebM: VP9 + Opus) çeviren, `Core`'u kullanan ayrı bir servis (`NebulaMediaManager.Server`).

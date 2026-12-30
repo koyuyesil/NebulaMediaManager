@@ -36,7 +36,7 @@ public static partial class MediaAnalyzer
         Add(StreamType.Video, "Video", indexes["Video"]);
         Add(StreamType.Audio, "Audio", indexes["Audio"]);
         Add(StreamType.Subtitle, "Text", indexes["Subtitle"]);
-        if (streams.Count == 0) throw new InvalidDataException("Dosyada video, ses veya altyazı bulunamadı.");
+        if (streams.Count == 0) throw new InvalidDataException(T("Dosyada video, ses veya altyazı bulunamadı."));
         streams.AddRange(FindExternalSubtitles(path));
 
         return new MediaFile

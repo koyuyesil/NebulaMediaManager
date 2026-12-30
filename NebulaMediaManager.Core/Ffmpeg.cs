@@ -23,7 +23,7 @@ public static class Ffmpeg
         info.ArgumentList.Add("-hide_banner");
         info.ArgumentList.Add("-nostdin");
         foreach (var a in args) info.ArgumentList.Add(a);
-        return Process.Start(info) ?? throw new FfmpegException("ffmpeg başlatılamadı.");
+        return Process.Start(info) ?? throw new FfmpegException(T("ffmpeg başlatılamadı."));
     }
 
     /// <summary>Çalıştırır; stdout baytlarını, stderr metnini ve çıkış kodunu döndürür.</summary>
@@ -56,7 +56,7 @@ public static class Ffmpeg
         await process.WaitForExitAsync(CancellationToken.None);
         ct.ThrowIfCancellationRequested();
         var text = await log;
-        if (process.ExitCode != 0) throw new FfmpegException($"ffmpeg hata kodu {process.ExitCode}\n{text}");
+        if (process.ExitCode != 0) throw new FfmpegException(F($"ffmpeg hata kodu {process.ExitCode}") + "\n" + text);
         return text;
     }
 

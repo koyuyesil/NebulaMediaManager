@@ -113,6 +113,8 @@ public sealed class Job
     /// <summary>0: kanal sayısına göre.</summary>
     public int AudioKbps { get; set; }
     public bool Stereo { get; set; }
+    /// <summary>Video ekran kartıyla kodlanacaksa dolu; null iken işlemci kullanılır.</summary>
+    public GpuSupport? Gpu { get; set; }
     /// <summary>MP3 çıktısına ID3v1 de yazar.</summary>
     public bool WriteId3v1 { get; set; }
 

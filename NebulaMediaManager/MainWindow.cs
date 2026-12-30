@@ -28,9 +28,11 @@ public sealed partial class MainWindow : Window
         Title = "Nebula Media Manager";
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
+        Use(_settings.Language);
         InitializeShell();
         BuildView();
         HotReload.Updated += () => DispatcherQueue.TryEnqueue(BuildView);
+        Run(DetectGpuAsync);
         if (startupFiles.Length > 0) Run(() => AddAsync(startupFiles));
     }
 
@@ -42,7 +44,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(_titleBar);
         ConnectList();
         ConnectEditor();
-        ConnectThemeMenu();
+        _theme.Selected += SetTheme;
         ApplyTheme();
         ShowOutput();
         FillList(selected);
@@ -85,7 +87,7 @@ public sealed partial class MainWindow : Window
         _root.DragOver += (_, e) =>
         {
             e.AcceptedOperation = _cts is null ? DataPackageOperation.Copy : DataPackageOperation.None;
-            if (e.DragUIOverride is { } ui) ui.Caption = "Listeye ekle";
+            if (e.DragUIOverride is { } ui) ui.Caption = T("Listeye ekle");
         };
         _root.Drop += (_, e) => Run(async () =>
         {
@@ -124,7 +126,7 @@ public sealed partial class MainWindow : Window
         _message.ActionButton = null;
         if (revealPath is not null)
         {
-            var open = new Button { Content = "Klasörde göster" };
+            var open = new Button { Content = T("Klasörde göster") };
             open.Click += (_, _) => Reveal(revealPath);
             _message.ActionButton = open;
         }
@@ -159,6 +161,7 @@ public sealed partial class MainWindow : Window
             try
             {
                 var item = new FileItem(await MediaAnalyzer.AnalyzeAsync(path));
+                item.Job.Gpu = _settings.UseGpu ? _gpu : null;
                 item.Changed += () => ItemChanged(item);
                 _items.Add(item);
                 FillList(Selected is { Count: > 0 } current ? current : [item]);
@@ -190,7 +193,7 @@ public sealed partial class MainWindow : Window
         bool outer = _loading;
         _loading = true;
         var visible = _items.Where(i => _filter.SelectedItem == _filterFix ? i.NeedsAttention
-            : _filter.SelectedItem != _filterApproved || !i.NeedsAttention).ToList();
+            : _filter.SelectedItem != _filterUniversal || !i.NeedsAttention).ToList();
         for (int i = _files.Items.Count - 1; i >= 0; i--)
             if (!visible.Contains(((FileCard)_files.Items[i]).Item)) _files.Items.RemoveAt(i);
         for (int i = 0; i < visible.Count; i++)
@@ -201,7 +204,8 @@ public sealed partial class MainWindow : Window
         _loading = outer;
 
         int fix = _items.Count(i => i.NeedsAttention);
-        (_filterAll.Text, _filterFix.Text, _filterApproved.Text) = ($"Tümü {_items.Count}", $"Düzeltilecek {fix}", $"Onaylı {_items.Count - fix}");
+        int universal = _items.Count - fix;
+        (_filterAll.Text, _filterFix.Text, _filterUniversal.Text) = (F($"Tümü {_items.Count}"), F($"Düzeltilecek {fix}"), F($"Evrensel {universal}"));
         bool any = _items.Count > 0;
         _empty.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
         _work.Visibility = _actionBar.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
@@ -214,18 +218,19 @@ public sealed partial class MainWindow : Window
     {
         int count = _files.Items.Count;
         _selectAll.IsEnabled = count > 1;
-        _selectAllText.Text = count > 1 && _files.SelectedItems.Count == count ? "Seçimi kaldır" : "Tümünü seç";
-        Ui.Labeled(_selectAll, _selectAllText.Text + (_selectAllText.Text == "Tümünü seç" ? " (Ctrl+A)" : ""));
+        bool all = count > 1 && _files.SelectedItems.Count == count;
+        _selectAllText.Text = all ? T("Seçimi kaldır") : T("Tümünü seç");
+        Ui.Labeled(_selectAll, all ? T("Seçimi kaldır") : T("Tümünü seç (Ctrl+A)"));
     }
 
     private FileCard Card(FileItem item)
     {
         var card = new FileCard(item);
-        var play = new MenuFlyoutItem { Text = "Oynat", Icon = Ui.Icon("\uE768") };
+        var play = new MenuFlyoutItem { Text = T("Oynat"), Icon = Ui.Icon("\uE768") };
         play.Click += (_, _) => Run(() => { Process.Start(new ProcessStartInfo(item.ResultPath ?? item.Job.File.Path) { UseShellExecute = true }); return Task.CompletedTask; });
-        var show = new MenuFlyoutItem { Text = "Klasörde göster", Icon = Ui.Icon("\uE838") };
+        var show = new MenuFlyoutItem { Text = T("Klasörde göster"), Icon = Ui.Icon("\uE838") };
         show.Click += (_, _) => Reveal(item.ResultPath ?? item.Job.File.Path);
-        var remove = new MenuFlyoutItem { Text = "Listeden kaldır", Icon = Ui.Icon("\uE74D") };
+        var remove = new MenuFlyoutItem { Text = T("Listeden kaldır"), Icon = Ui.Icon("\uE74D") };
         remove.Click += (_, _) => { if (_cts is null) Remove([item]); };
         card.ContextFlyout = new MenuFlyout { Items = { play, show, new MenuFlyoutSeparator(), remove } };
         return card;
@@ -243,7 +248,7 @@ public sealed partial class MainWindow : Window
     {
         foreach (var item in _items) if (item.Recommended is { } p && p != item.Profile) item.Apply(p);
         LoadEditor();
-        Show("Önerilen ayarlar uygulandı. Kontrol edip İşle'ye basabilirsin.", InfoBarSeverity.Informational);
+        Show(T("Önerilen ayarlar uygulandı. Kontrol edip İşle'ye basabilirsin."), InfoBarSeverity.Informational);
     }
 
     private List<FileItem> Queue => _items.Where(i => !i.Done && (!i.NothingToDo || WantsRename(i))).ToList();
@@ -253,9 +258,11 @@ public sealed partial class MainWindow : Window
         if (_cts is not null) return;
         _recommendAll.Visibility = _items.Count > 1 && _items.Any(i => !i.Done && i.Recommended is { } p && p != i.Profile) ? Visibility.Visible : Visibility.Collapsed;
         var queue = Queue;
-        int encode = queue.Count(i => !i.TagsOnly && JobSummary.Of(i.Job).EncodesVideo);
-        _queueText.Text = queue.Count == 0 ? "Yapılacak iş yok" : $"{queue.Count} dosya hazır · " +
-            (encode == 0 ? "video yeniden kodlanmaz, hızlı sürer" : $"{encode} video yeniden kodlanacak, uzun sürebilir");
+        var encodes = queue.Where(i => !i.TagsOnly).Select(i => JobSummary.Of(i.Job)).Where(s => s.EncodesVideo).ToList();
+        int encode = encodes.Count;
+        _queueText.Text = queue.Count == 0 ? T("Yapılacak iş yok") : F($"{queue.Count} dosya hazır") + " · " +
+            (encode == 0 ? T("video yeniden kodlanmaz, hızlı sürer") : encodes.All(s => s.OnGpu) ? F($"{encode} video ekran kartıyla hızlı kodlanacak")
+                : F($"{encode} video yeniden kodlanacak, uzun sürebilir"));
         _start.IsEnabled = queue.Count > 0;
     }
 
@@ -268,8 +275,9 @@ public sealed partial class MainWindow : Window
     private async Task ProcessAsync()
     {
         var queue = Queue;
-        if (queue.Count == 0) { Show("Yapılacak iş yok.", InfoBarSeverity.Informational); return; }
+        if (queue.Count == 0) { Show(T("Yapılacak iş yok."), InfoBarSeverity.Informational); return; }
         bool overwrite = _overwrite.IsOn;
+        ApplyGpu();
         using var cts = _cts = new CancellationTokenSource();
         _message.IsOpen = false;
         SetBusy(true);
@@ -294,14 +302,15 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     Report(0);
+                    bool onGpu = !item.TagsOnly && JobSummary.Of(item.Job).OnGpu;
                     item.Job.WriteId3v1 = _settings.WriteId3v1;
                     lastResult = item.TagsOnly ? await WriteTagsAsync(item, position + 1, queue.Count, cts.Token)
                         : await JobRunner.RunAsync(item.Job, OutputFolder, overwrite, new Progress<double>(Report), cts.Token, NameFormat, position + 1, queue.Count);
                     active = false;
-                    item.Finish("→ " + Path.GetFileName(lastResult), true, result: lastResult);
+                    item.Finish("→ " + Path.GetFileName(lastResult) + (onGpu && item.Job.Gpu is null ? " · " + T("ekran kartı kodlayamadı, işlemci kullanıldı") : ""), true, result: lastResult);
                     ok++;
                 }
-                catch (OperationCanceledException) { active = false; item.Finish("İptal edildi", false); cancelled = true; break; }
+                catch (OperationCanceledException) { active = false; item.Finish(T("İptal edildi"), false); cancelled = true; break; }
                 catch (Exception e)
                 {
                     active = false;
@@ -312,7 +321,7 @@ public sealed partial class MainWindow : Window
         }
         finally { _cts = null; SetBusy(false); }
 
-        var summary = (cancelled ? "İptal edildi. " : "") + $"{ok} dosya tamamlandı" + (failed > 0 ? $", {failed} dosyada hata oluştu. Ayrıntı için dosyanın üzerine gel." : ".");
+        var summary = (cancelled ? T("İptal edildi.") + " " : "") + F($"{ok} dosya tamamlandı.") + (failed > 0 ? " " + F($"{failed} dosyada hata oluştu. Ayrıntı için dosyanın üzerine gel.") : "");
         UpdateTray(summary, null);
         if (!AppWindow.IsVisible) _tray.Notify(Title, summary);
         Show(summary, failed > 0 ? InfoBarSeverity.Error : cancelled ? InfoBarSeverity.Warning : InfoBarSeverity.Success, lastResult);
@@ -323,8 +332,8 @@ public sealed partial class MainWindow : Window
         _progress.Value = fraction;
         // İlk saniyelerdeki tahmin yanıltıcıdır.
         var remaining = fraction > 0.03 && elapsed.TotalSeconds > 5 ? " · " + Describe.Remaining(elapsed * ((1 - fraction) / fraction)) : "";
-        _queueText.Text = $"{text} · %{fraction * 100:0}{remaining}";
-        UpdateTray($"{text} %{fraction * 100:0}", fraction);
+        _queueText.Text = $"{text} · {Describe.Percent(fraction)}{remaining}";
+        UpdateTray($"{text} {Describe.Percent(fraction)}", fraction);
     }
 
     private async Task<string> WriteTagsAsync(FileItem item, int number, int total, CancellationToken ct)
@@ -333,7 +342,7 @@ public sealed partial class MainWindow : Window
         var path = job.File.Path;
         // Yalnızca adı değişecek dosyanın etiketlerine dokunulmaz.
         if (!item.Edited) return await RenameAsync();
-        if (!AudioTagger.Supports(path)) throw new NotSupportedException("Bu ses biçiminde etiket yazılamıyor; bir hedef taşıyıcı seçin.");
+        if (!AudioTagger.Supports(path)) throw new NotSupportedException(T("Bu ses biçiminde etiket yazılamıyor; bir hedef taşıyıcı seçin."));
         bool id3v1 = _settings.WriteId3v1;
         await Task.Run(() =>
         {
@@ -365,20 +374,25 @@ public sealed partial class MainWindow : Window
     private async Task ShowSettingsAsync()
     {
         if (_cts is not null) return;
-        var acoustId = new PasswordBox { Header = "AcoustID API anahtarı", Password = _settings.AcoustIdKey };
-        var tmdb = new PasswordBox { Header = "TMDB API anahtarı (v3)", Password = _settings.TmdbKey };
-        var agent = new TextBox { Header = "MusicBrainz istemci adı", Text = _settings.UserAgent };
-        var tray = new CheckBox { Content = "Pencere kapatılınca tepside çalışmaya devam et", IsChecked = _settings.CloseToTray };
+        var acoustId = new PasswordBox { Header = T("AcoustID API anahtarı"), Password = _settings.AcoustIdKey };
+        var tmdb = new PasswordBox { Header = T("TMDB API anahtarı (v3)"), Password = _settings.TmdbKey };
+        var agent = new TextBox { Header = T("MusicBrainz istemci adı"), Text = _settings.UserAgent };
+        string[] codes = ["", .. Available];
+        var language = Choice(T("Dil"), [.. codes.Select(c => c == "" ? T("Windows'un dili") : Capital(new System.Globalization.CultureInfo(c)))]);
+        language.SelectedIndex = Math.Max(0, Array.IndexOf(codes, _settings.Language));
+        static string Capital(System.Globalization.CultureInfo c) => char.ToUpper(c.NativeName[0], c) + c.NativeName[1..];
+        var tray = new CheckBox { Content = T("Pencere kapatılınca tepside çalışmaya devam et"), IsChecked = _settings.CloseToTray };
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
-        foreach (var c in new UIElement[] { acoustId, tmdb, agent, tray, new TextBlock
-            { Text = "Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.", TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 } })
+        foreach (var c in new UIElement[] { language, acoustId, tmdb, agent, tray, new TextBlock
+            { Text = T("Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır."), TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 } })
             panel.Children.Add(c);
-        if (await Dialog("Ayarlar", panel, "Kaydet") != ContentDialogResult.Primary) return;
+        if (await Dialog(T("Ayarlar"), panel, T("Kaydet")) != ContentDialogResult.Primary) return;
         _http.DefaultRequestHeaders.UserAgent.Clear();
-        if (!_http.DefaultRequestHeaders.UserAgent.TryParseAdd(agent.Text)) throw new FormatException("İstemci adı geçersiz. Örnek: Uygulama/1.0 (iletişim)");
+        if (!_http.DefaultRequestHeaders.UserAgent.TryParseAdd(agent.Text)) throw new FormatException(T("İstemci adı geçersiz. Örnek: Uygulama/1.0 (iletişim)"));
         (_settings.AcoustIdKey, _settings.TmdbKey, _settings.UserAgent) = (acoustId.Password.Trim(), tmdb.Password.Trim(), agent.Text);
         _settings.CloseToTray = tray.IsChecked == true;
         _settings.Save();
+        SetLanguage(codes[language.SelectedIndex]);
     }
 
     private async Task<ContentDialogResult> Dialog(string title, object content, string primary, Action<ContentDialog>? setup = null)
@@ -387,7 +401,7 @@ public sealed partial class MainWindow : Window
         if (content is StackPanel panel) content = new ScrollViewer { Content = panel, Padding = new Thickness(0, 0, 16, 0) };
         var dialog = new ContentDialog
         {
-            Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = "Vazgeç",
+            Title = title, Content = content, PrimaryButtonText = primary, CloseButtonText = T("Vazgeç"),
             DefaultButton = ContentDialogButton.Primary, XamlRoot = _root.XamlRoot, RequestedTheme = _root.RequestedTheme,
         };
         setup?.Invoke(dialog);

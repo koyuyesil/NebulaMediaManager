@@ -12,6 +12,7 @@ public static partial class OutputName
 {
     public const string Default = "{ad}";
 
+    /// <summary>Açıklamalar arayüzde T() ile çevrilir.</summary>
     public static readonly (string Token, string Meaning)[] Tokens =
     [
         ("{başlık}", "Başlık etiketi"), ("{sanatçı}", "Sanatçı etiketi"), ("{albüm}", "Albüm etiketi"),
@@ -24,12 +25,26 @@ public static partial class OutputName
 
     private static readonly string[] TagTokens = ["{başlık}", "{sanatçı}", "{albüm}", "{no}", "{yıl}", "{tür}"];
 
+    /// <summary>Alanların arayüz İngilizce ya da başka bir dildeyken gösterilen adları.</summary>
+    private static readonly Dictionary<string, string> English = new()
+    {
+        ["{başlık}"] = "{title}", ["{sanatçı}"] = "{artist}", ["{albüm}"] = "{album}", ["{no}"] = "{track}", ["{yıl}"] = "{year}", ["{tür}"] = "{genre}",
+        ["{ad}"] = "{filename}", ["{sıra}"] = "{counter}", ["{çözünürlük}"] = "{res}", ["{ses}"] = "{audio}", ["{kanal}"] = "{channels}", ["{bugün}"] = "{today}",
+    };
+
+    /// <summary>Kalıbı arayüz dilindeki alan adlarıyla yazar. Ayarlarda her zaman Türkçe adlar saklanır.</summary>
+    public static string Localize(string template) => Loc.Language == "tr" ? template
+        : Token().Replace(template, m => English.GetValueOrDefault(m.Value, m.Value));
+
+    /// <summary>Localize'ın tersi. %title% gibi mp3tag yazımına dokunmaz.</summary>
+    public static string Normalize(string template) => Token().Replace(template, m => m.Value[0] == '{' ? Canonical(m.Value) : m.Value);
+
     /// <summary>mp3tag yazımı ve kısa İngilizce adlar.</summary>
     private static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
     {
         ["title"] = "{başlık}", ["artist"] = "{sanatçı}", ["album"] = "{albüm}", ["track"] = "{no}", ["year"] = "{yıl}", ["genre"] = "{tür}",
         ["filename"] = "{ad}", ["_filename"] = "{ad}", ["counter"] = "{sıra}", ["crc32"] = "{crc}",
-        ["res"] = "{çözünürlük}", ["vcodec"] = "{video}", ["acodec"] = "{ses}", ["channels"] = "{kanal}", ["ext"] = "{format}",
+        ["res"] = "{çözünürlük}", ["vcodec"] = "{video}", ["acodec"] = "{ses}", ["audio"] = "{ses}", ["today"] = "{bugün}", ["channels"] = "{kanal}", ["ext"] = "{format}",
     };
 
     [GeneratedRegex(@"\{[^{}]*\}|%\w+%")] private static partial Regex Token();
@@ -49,14 +64,14 @@ public static partial class OutputName
     /// <returns>Kalıptaki sorun veya null.</returns>
     public static string? Validate(string template)
     {
-        if (string.IsNullOrWhiteSpace(template)) return "Dosya adı boş olamaz.";
+        if (string.IsNullOrWhiteSpace(template)) return T("Dosya adı boş olamaz.");
         foreach (Match m in Token().Matches(template))
-            if (m.Value[0] == '{' && !Tokens.Any(t => t.Token == Canonical(m.Value))) return $"{m.Value} tanınmıyor.";
+            if (m.Value[0] == '{' && !Tokens.Any(t => t.Token == Canonical(m.Value))) return F($"{m.Value} tanınmıyor.");
         var rest = Token().Replace(template, "");
-        if (rest.IndexOfAny(['{', '}']) >= 0) return "Süslü parantezlerden biri eksik.";
-        if (rest.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0) return "Dosya adında : * ? \" < > | kullanılamaz.";
+        if (rest.IndexOfAny(['{', '}']) >= 0) return T("Süslü parantezlerden biri eksik.");
+        if (rest.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0) return T("Dosya adında : * ? \" < > | kullanılamaz.");
         // CRC ancak dosya yazıldıktan sonra belli olur; klasör ise öncesinde gerekir.
-        return template.Split('\\', '/')[..^1].Any(UsesCrc) ? "{crc} klasör adında kullanılamaz." : null;
+        return template.Split('\\', '/')[..^1].Any(UsesCrc) ? T("CRC alanı klasör adında kullanılamaz.") : null;
     }
 
     public static bool UsesCrc(string template) => Used(template).Contains("{crc}");
@@ -120,7 +135,7 @@ public static partial class OutputName
                 return codec switch
                 {
                     "copy" => s.Format switch { "AVC" => "H.264", "HEVC" => "H.265", var f => f },
-                    "libx264" => "H.264", "libx265" => "H.265", "libsvtav1" => "AV1", "libvpx-vp9" => "VP9",
+                    _ when Formats.CodecOf(codec) is { } v => v switch { VideoCodec.H264 => "H.264", VideoCodec.H265 => "H.265", _ => Formats.FormatName(v) },
                     "aac" => "AAC", "libmp3lame" => "MP3", "libopus" => "Opus", "ac3" => "AC-3", "flac" => "FLAC", _ => codec,
                 };
             case "{çözünürlük}":
@@ -128,7 +143,7 @@ public static partial class OutputName
             case "{fps}":
                 return s.Fps > 0 ? s.Fps.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "fps" : "";
             case "{bit}":
-                int depth = codec is "libx264" or "libvpx-vp9" ? 8 : s.BitDepth;
+                int depth = Formats.CodecOf(codec) is VideoCodec.H264 or VideoCodec.Vp9 ? 8 : s.BitDepth;
                 return depth > 0 ? $"{depth}bit" : "";
             default: // {kanal}
                 int channels = codec == "copy" ? s.Channels : FfmpegCommandBuilder.OutputChannels(s, job, codec);

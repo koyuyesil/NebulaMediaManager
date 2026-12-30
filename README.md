@@ -19,7 +19,7 @@ Uygulama F5 ile (veya `dotnet watch --project NebulaMediaManager` ile) açıkken
 uygularsanız pencere, listedeki dosyalar korunarak hemen yeni haliyle çizilir.
 
 ## Projeler
-- `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar
+- `NebulaMediaManager.Core`: analiz, kurallar, FFmpeg, etiketler, çevrimiçi kaynaklar, dil dosyaları (`lang`)
 - `NebulaMediaManager`: WinUI 3 arayüzü (saf C#)
 - `NebulaMediaManager.Tests`: kural ve uçtan uca testler
 

@@ -49,6 +49,14 @@ public static class Formats
         _ => [AudioCodec.Auto], // bu taşıyıcıların tek uygun ses biçimi vardır
     };
 
+    /// <summary>FFmpeg kodlayıcısının ürettiği biçim; kopyalamada null.</summary>
+    public static VideoCodec? CodecOf(string encoder) => encoder switch
+    {
+        "libx264" => VideoCodec.H264, "libx265" => VideoCodec.H265, "libsvtav1" => VideoCodec.Av1, "libvpx-vp9" => VideoCodec.Vp9,
+        _ when !GpuEncoder.Is(encoder) => null,
+        _ => encoder[..encoder.IndexOf('_')] switch { "h264" => VideoCodec.H264, "hevc" => VideoCodec.H265, "av1" => VideoCodec.Av1, _ => VideoCodec.Vp9 },
+    };
+
     /// <summary>MediaInfo'daki adı.</summary>
     public static string FormatName(VideoCodec c) => c switch
         { VideoCodec.H265 => "HEVC", VideoCodec.Av1 => "AV1", VideoCodec.Vp9 => "VP9", _ => "AVC" };

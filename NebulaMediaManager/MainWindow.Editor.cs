@@ -13,7 +13,7 @@ public sealed partial class MainWindow
 
     private static readonly Container[] AudioContainers = [Container.M4a, Container.Mp3, Container.Opus];
     private static readonly int[] AudioRates = [0, 96, 128, 160, 192, 256, 320];
-    private static readonly string[] PresetNames = ["En hızlı (daha büyük dosya)", "Hızlı", "Dengeli (önerilen)", "Yavaş", "En yavaş (daha küçük dosya)"];
+    private static string[] PresetNames => [T("En hızlı (daha büyük dosya)"), T("Hızlı"), T("Dengeli (önerilen)"), T("Yavaş"), T("En yavaş (daha küçük dosya)")];
 
     /// <summary>Hız listesiyle aynı sırada x264 adları.</summary>
     private static readonly string[] Presets = ["veryfast", "fast", "medium", "slow", "slower"];
@@ -72,6 +72,7 @@ public sealed partial class MainWindow
             item.Burn((_burn.SelectedItem as ComboBoxItem)?.Tag as MediaStream);
             Refresh();
         };
+        _useGpu.Toggled += (_, _) => ChangeUseGpu();
         OnCheck(_clean, v => Change(i => i.Job.CleanTags = v));
         OnCheck(_id3v1, v => { if (_loading) return; _settings.WriteId3v1 = v; _settings.Save(); Change(_ => { }); });
         _tree.Changed += () => { _shown?.MarkChanged(); Refresh(); };
@@ -154,17 +155,20 @@ public sealed partial class MainWindow
     {
         var item = selected[0];
         bool many = selected.Count > 1;
-        _title.Text = many ? $"{selected.Count} dosya seçili" : item.Job.File.Name;
+        _title.Text = many ? F($"{selected.Count} dosya seçili") : item.Job.File.Name;
         _subtitle.Text = many ? "" : Describe.File(item.Job.File);
         _subtitle.Visibility = _compatibility.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
+        _badges.Children.Clear();
+        if (!many) foreach (var b in Ui.Badges(item.Compatibility)) _badges.Children.Add(b);
+        _badges.Visibility = _badges.Children.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _compatibility.Title = item.StatusText;
         var reasons = item.Compatibility.Reasons.ToList();
-        if (item.Compatibility.Status == CompatibilityStatus.Approved) reasons.Add("Yaygın oynatıcılarda sorunsuz çalışması beklenir.");
-        if (item.Job.File.Video is { Hdr: true }) reasons.Add("HDR: H.264'e kodlanırsa renkler soluk görünebilir");
+        if (item.Compatibility.Status == CompatibilityStatus.Universal) reasons.Add(T("Yaygın oynatıcılarda sorunsuz çalışması beklenir."));
+        if (item.Job.File.Video is { Hdr: true }) reasons.Add(T("HDR: H.264'e kodlanırsa renkler soluk görünebilir"));
         _compatibility.Message = string.Join(" · ", reasons);
         _compatibility.Severity = item.Compatibility.Status switch
         {
-            CompatibilityStatus.Approved => InfoBarSeverity.Success,
+            CompatibilityStatus.Universal => InfoBarSeverity.Success,
             CompatibilityStatus.FixWithoutEncoding => InfoBarSeverity.Informational,
             CompatibilityStatus.Partial => InfoBarSeverity.Warning,
             _ => InfoBarSeverity.Error,
@@ -185,11 +189,11 @@ public sealed partial class MainWindow
         bool allAudio = selected.All(i => i.Job.File.Video is null);
         foreach (var f in _settings.CustomFormats.Where(f => !allAudio || f.Target.IsAudio()))
         {
-            var card = Card(f.Name, Describe.Custom(f), "\uE9E9", f == current, false);
+            var card = Card(f.Name, Describe.Custom(f), "\uE9E9", Palette.Slate, f == current, false);
             card.Click += (_, _) => ApplyFormat(f);
             _profiles.Children.Add(card);
         }
-        var add = Card("Özel biçim ekle", "Dosya türü, video, ses ve boyutu sen seç", "\uE710", false, false);
+        var add = Card(T("Özel biçim ekle"), T("Dosya türü, video, ses ve boyutu sen seç"), "\uE710", Palette.Slate, false, false);
         add.Click += (_, _) => { add.IsChecked = false; Run(() => EditFormatAsync(null)); };
         _profiles.Children.Add(add);
         _customBar.Visibility = current is null ? Visibility.Collapsed : Visibility.Visible;
@@ -202,9 +206,9 @@ public sealed partial class MainWindow
             _audioRate.SelectedIndex = selected.All(i => i.Job.AudioKbps == item.Job.AudioKbps) ? Array.IndexOf(AudioRates, item.Job.AudioKbps) : -1;
         }
 
-        var summary = item.TagsOnly ? "Yalnızca etiketler değişir; sese dokunulmaz." : JobSummary.Of(item.Job).ToString();
+        var summary = item.TagsOnly ? T("Yalnızca etiketler değişir; sese dokunulmaz.") : JobSummary.Of(item.Job).ToString();
         if (!item.TagsOnly && item.Job.Target != Container.Mkv && !item.Job.Target.IsAudio() && item.Job.File.Of(StreamType.Subtitle).Any(s => s.Format is "ASS" or "SSA" || s.IsImageSubtitle))
-            summary += "\nAltyazıları birebir korumak için Arşivle'yi seç.";
+            summary += "\n" + T("Altyazıları birebir korumak için Arşivle'yi seç.");
         _summary.Text = summary;
         _summary.Visibility = _tree.Visibility = many ? Visibility.Collapsed : Visibility.Visible;
         _multiNote.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
@@ -223,8 +227,8 @@ public sealed partial class MainWindow
 
     private ToggleButton ProfileButton(Profile profile, bool on, bool recommended)
     {
-        var (title, detail, glyph) = Describe.Profile(profile);
-        var button = Card(title, detail, glyph, on, recommended);
+        var (title, detail, glyph, color) = Describe.Profile(profile);
+        var button = Card(title, detail, glyph, color, on, recommended);
         button.Click += (_, _) =>
         {
             // Karışık seçimde video hedefleri ses dosyalarına uygulanmaz.
@@ -234,10 +238,10 @@ public sealed partial class MainWindow
         return button;
     }
 
-    private static ToggleButton Card(string title, string detail, string glyph, bool on, bool recommended)
+    private static ToggleButton Card(string title, string detail, string glyph, Windows.UI.Color color, bool on, bool recommended)
     {
-        var top = Ui.Row(Ui.Icon(glyph, 20));
-        if (recommended) top.Children.Add(Ui.Chip("Önerilen", Tone.Success));
+        var top = Ui.Row(Ui.Tile(glyph, color));
+        if (recommended) top.Children.Add(Ui.Chip(T("Önerilen"), Tone.Success));
         // Seçili düğmenin zemini vurgu rengi olduğundan yazılar rengini düğmeden alır.
         var button = new ToggleButton
         {
@@ -258,7 +262,7 @@ public sealed partial class MainWindow
             var text = values.Count == 1 ? values[0] : "";
             _loadedTags[key] = text;
             if (box.Text != text) box.Text = text;
-            box.PlaceholderText = values.Count == 1 ? "" : "Farklı değerler; yazarsan hepsi değişir";
+            box.PlaceholderText = values.Count == 1 ? "" : T("Farklı değerler; yazarsan hepsi değişir");
         }
         _clean.IsChecked = selected[0].Job.CleanTags;
         _id3v1.IsChecked = _settings.WriteId3v1;
@@ -274,17 +278,20 @@ public sealed partial class MainWindow
     {
         var job = item.Job;
         _target.SelectedIndex = item.TagsOnly ? -1 : (int)job.Target;
-        _target.PlaceholderText = "Yalnızca etiketler (yerinde)";
+        _target.PlaceholderText = T("Yalnızca etiketler (yerinde)");
         _mode.SelectedIndex = (int)job.Mode;
         _crf.Value = job.Crf;
         ShowQuality();
         _preset.SelectedIndex = Array.IndexOf(Presets, job.Preset);
         _tune.SelectedIndex = (int)job.Tune;
-        _detect.IsEnabled = item.Job.File.Video is not null;
+        // Film/animasyon ayarını yalnızca işlemci kodlayıcıları bilir.
+        _tune.IsEnabled = item.TagsOnly || !JobSummary.Of(job).OnGpu;
+        _detect.IsEnabled = item.Job.File.Video is not null && _tune.IsEnabled;
+        ShowGpu();
         if (!_detecting) _detected.Text = "";
         _detected.Visibility = _detected.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         _burn.IsEnabled = !many;
-        List<(string, object?)> subtitles = [("Yok", null), .. job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle)
+        List<(string, object?)> subtitles = [(T("Yok"), null), .. job.File.Of(StreamType.Subtitle).Where(s => !s.IsImageSubtitle)
             .Select(s => ($"{Describe.Language(s.Language)} · {Describe.Stream(s)}", (object?)s))];
         FillChoices(_burn, subtitles, subtitles.FindIndex(s => ReferenceEquals(s.Item2, job.BurnSubtitle)));
     }
@@ -322,7 +329,7 @@ public sealed partial class MainWindow
                 foreach (var c in choices.Where(c => !ReferenceEquals(c.Source, item.Job.BurnSubtitle))) c.Selected = c.Language == "" || keep.Contains(c.Language);
             }
         }, refresh: true);
-        Show(untouched == 0 ? "Dil seçimi uygulandı." : $"Dil seçimi uygulandı. {untouched} dosyada bu dillerde ses olmadığı için sesler korundu.",
+        Show(untouched == 0 ? T("Dil seçimi uygulandı.") : F($"Dil seçimi uygulandı. {untouched} dosyada bu dillerde ses olmadığı için sesler korundu."),
             untouched == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
     }
 
@@ -336,7 +343,7 @@ public sealed partial class MainWindow
         try
         {
             _detected.Visibility = Visibility.Visible;
-            _detected.Text = "Örnek kareler inceleniyor…";
+            _detected.Text = T("Örnek kareler inceleniyor…");
             SourceGuess? first = null;
             foreach (var item in selected)
             {
@@ -345,7 +352,7 @@ public sealed partial class MainWindow
                 item.MarkChanged();
                 first ??= guess;
             }
-            _detected.Text = $"Tahmin: {first!.Reason}. Gerekirse değiştirebilirsin.";
+            _detected.Text = F($"Tahmin: {first!.Reason}. Gerekirse değiştirebilirsin.");
             LoadEditor();
         }
         catch { _detected.Text = ""; throw; }
@@ -372,20 +379,20 @@ public sealed partial class MainWindow
         _searching.IsActive = true;
         try { matches = await search(new OnlineMetadata(_http, _settings), item.Job); }
         finally { _searching.IsActive = false; }
-        if (matches.Count == 0) { Show("Eşleşme bulunamadı. Başlığı veya sanatçıyı düzeltip yeniden dene.", InfoBarSeverity.Informational); return; }
+        if (matches.Count == 0) { Show(T("Eşleşme bulunamadı. Başlığı veya sanatçıyı düzeltip yeniden dene."), InfoBarSeverity.Informational); return; }
 
         var list = new ListView { MaxHeight = 420, MinWidth = 420 };
         foreach (var m in matches)
         {
-            var main = Ui.Text(m.Tags.GetValueOrDefault("title", "Adsız"), "BodyStrong");
+            var main = Ui.Text(m.Tags.GetValueOrDefault("title", T("Adsız")), "BodyStrong");
             var detail = Ui.Secondary(string.Join(" · ", new[] { "artist", "album", "date" }.Select(k => m.Tags.GetValueOrDefault(k, "")).Where(v => v != "")));
-            var row = Ui.Columns(12, (Ui.Column(0, main, detail), 1), (Ui.Chip($"%{m.Score}", m.Score >= 80 ? Tone.Success : m.Score >= 50 ? Tone.Caution : Tone.Neutral), 0));
+            var row = Ui.Columns(12, (Ui.Column(0, main, detail), 1), (Ui.Chip(Describe.Percent(m.Score / 100.0), m.Score >= 80 ? Tone.Success : m.Score >= 50 ? Tone.Caution : Tone.Neutral), 0));
             row.Padding = new Thickness(0, 8, 0, 8);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, m.ToString());
             list.Items.Add(row);
         }
         list.SelectedIndex = 0;
-        if (await Dialog($"{matches[0].Source} sonuçları", list, "Alanlara aktar") != ContentDialogResult.Primary || list.SelectedIndex < 0) return;
+        if (await Dialog(F($"{matches[0].Source} sonuçları"), list, T("Alanlara aktar")) != ContentDialogResult.Primary || list.SelectedIndex < 0) return;
         // Yalnızca alanlar dolar; dosyaya "İşle" ile yazılır.
         foreach (var (k, v) in matches[list.SelectedIndex].Tags) item.Job.Tags[k] = v;
         item.MarkChanged();
