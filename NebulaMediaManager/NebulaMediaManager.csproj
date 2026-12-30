@@ -47,8 +47,9 @@
       <Win32Manifest>$(ApplicationManifest)</Win32Manifest>
     </PropertyGroup>
   </Target>
-  <!-- 2) ClickOnce yalnızca program dosyalarını alır; .pri, dil ve lisans dosyaları eklenmezse program açılmaz. -->
-  <Target Name="ClickOnceFiles" BeforeTargets="_DeploymentComputeClickOnceManifestInfo" DependsOnTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishProtocol)' == 'ClickOnce'">
+  <!-- 2) ClickOnce yalnızca program dosyalarını alır; .pri, dil ve lisans dosyaları eklenmezse program açılmaz.
+          .pri normalde bildirimden sonra üretilir; önce üretilmezse özeti tutmaz ve kurulum "Uygulama doğrulanamadı" der. -->
+  <Target Name="ClickOnceFiles" BeforeTargets="_DeploymentComputeClickOnceManifestInfo" DependsOnTargets="_GetSdkToolPaths;GetMrtPackagingOutputs;_GetDefaultResourceLanguage;_GenerateProjectPriFile;ComputeResolvedFilesToPublishList" Condition="'$(PublishProtocol)' == 'ClickOnce'">
     <ItemGroup>
       <_ExtraFile Include="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pri' Or '%(Extension)' == '.mui' Or '%(Extension)' == '.txt' Or '%(Extension)' == '.png' Or '%(Extension)' == '.html' Or $([System.String]::Copy('%(RelativePath)').Replace('/', '\').StartsWith('lang\'))" />
       <ContentWithTargetPath Include="@(_ExtraFile)" TargetPath="%(_ExtraFile.RelativePath)" CopyToPublishDirectory="PreserveNewest" />
