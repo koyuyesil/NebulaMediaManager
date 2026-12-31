@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Product xmlns="http://schemas.microsoft.com/developer/2004/01/bootstrapper" ProductCode="Nebula.WindowsAppRuntime.2.x64">
+  <PackageFiles CopyAllPackageFiles="false">
+    <PackageFile Name="WindowsAppRuntimeInstall-x64.exe" HomeSite="https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe" PublicKey="0" />
+  </PackageFiles>
+  <InstallChecks>
+    <RegistryCheck Property="WindowsAppRuntime" Key="HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages\Microsoft.WindowsAppRuntime.2_2.7.2.0_x64__8wekyb3d8bbwe" Value="PackageRootFolder" />
+  </InstallChecks>
+  <Commands Reboot="Defer">
+    <Command PackageFile="WindowsAppRuntimeInstall-x64.exe" Arguments="--quiet">
+      <InstallConditions>
+        <FailIf Property="ProcessorArchitecture" Compare="ValueEqualTo" Value="Intel" String="InvalidOS" BeforeInstallChecks="true" />
+        <BypassIf Property="WindowsAppRuntime" Compare="ValueExists" />
+        <FailIf Property="AdminUser" Compare="ValueEqualTo" Value="false" String="AdminRequired" />
+      </InstallConditions>
+      <ExitCodes>
+        <ExitCode Value="0" Result="Success" />
+        <ExitCode Value="3010" Result="SuccessReboot" />
+        <DefaultExitCode Result="Fail" FormatMessageFromSystem="true" String="GeneralFailure" />
+      </ExitCodes>
+    </Command>
+  </Commands>
+</Product>

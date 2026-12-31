@@ -37,6 +37,7 @@ public sealed partial class App : Application, IXamlMetadataProvider
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        Nebula.Common.ClickOnceEntry.RefreshIcon(BuildInfo.Product);
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         _window = new MainWindow(Environment.GetCommandLineArgs().Skip(1).ToArray());
         _window.Activate();

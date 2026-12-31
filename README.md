@@ -29,17 +29,12 @@ Tasarım kararları [PLAN.md](PLAN.md), yapılacaklar [ROADMAP.md](ROADMAP.md), 
 [docs/DESIGN.md](docs/DESIGN.md) dosyasındadır.
 
 ## Kurulum
-Windows 11 (64 bit) gerekir. Program şu iki ortak paketi kullanır, bunları içinde taşımaz:
+Windows 11 (64 bit) gerekir.
 
-- [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)
-- [Windows App Runtime 2.7.2 (x64)](https://aka.ms/windowsappsdk/2.7/2.7.2/windowsappruntimeinstall-x64.exe)
-
-İkisini kurduktan sonra [son sürümün](https://github.com/koyuyesil/nebula-fast-video-encoder/releases/latest) zip dosyasını bir klasöre çıkarıp `NebulaFastVideoEncoder.exe` dosyasını çalıştırın. Paketleri şu komutlarla da kurabilirsiniz:
-
-```powershell
-winget install Microsoft.DotNet.DesktopRuntime.10
-winget install Microsoft.WindowsAppRuntime.2
-```
+1. [Son sürümün](https://github.com/koyuyesil/nebula-fast-video-encoder/releases/latest) zip dosyasına sağ tıklayın, **Özellikler > Engellemeyi kaldır** kutusunu işaretleyin ve zip'i bir klasöre çıkarın.
+2. `setup.exe` dosyasını çalıştırın. Eksik olan ortak paketleri Microsoft'tan indirip kurar, sonra programı kurar:
+   - .NET 10 Desktop Runtime (x64)
+   - Windows App Runtime 2.7.2 (x64)
 
 ## Derleme
 Windows 11 ve .NET 10 SDK (veya üstü) gerekir.

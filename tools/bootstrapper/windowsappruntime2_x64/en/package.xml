@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/developer/2004/01/bootstrapper" Name="DisplayName" Culture="Culture">
+  <Strings>
+    <String Name="DisplayName">Windows App Runtime 2.7.2 (x64)</String>
+    <String Name="Culture">en</String>
+    <String Name="AdminRequired">You need administrator rights to install Windows App Runtime 2.7.2 (x64).</String>
+    <String Name="InvalidOS">Windows App Runtime 2.7.2 (x64) needs 64-bit Windows.</String>
+    <String Name="GeneralFailure">Windows App Runtime 2.7.2 (x64) could not be installed.</String>
+  </Strings>
+</Package>
