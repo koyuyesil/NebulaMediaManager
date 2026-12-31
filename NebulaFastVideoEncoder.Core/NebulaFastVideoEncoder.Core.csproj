@@ -13,6 +13,7 @@
     <PackageReference Include="z440.atl.core" Version="8.2.0" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="NebulaFastVideoEncoder.Tests" />
     <Using Include="NebulaFastVideoEncoder.Core.Loc" Static="true" />
     <None Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\licenses\*.txt" LinkBase="licenses" CopyToOutputDirectory="PreserveNewest" />

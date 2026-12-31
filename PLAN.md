@@ -87,4 +87,4 @@ veya `grain` önerilir. Tahmindir, elle değiştirilebilir.
 ## Güvenlik
 - Varsayılan olarak yeni dosya yazılır. "Üzerine yaz" önce geçici dosya üretip doğrular.
 - Çevrimiçi eşleşmeler kullanıcı onayı olmadan yazılmaz.
-- API anahtarları repoya değil `%LOCALAPPDATA%\NebulaFastVideoEncoder\settings.json` dosyasına yazılır.
+- API anahtarları repoya değil `%LOCALAPPDATA%\Nebula\FastVideoEncoder\settings.json` dosyasına yazılır.

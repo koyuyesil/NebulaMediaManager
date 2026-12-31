@@ -19,7 +19,7 @@ public static class FfmpegInstaller
     private static readonly string[] Sources =
         [$"https://github.com/GyanD/codexffmpeg/releases/download/{Version}/{Name}.7z", $"https://www.gyan.dev/ffmpeg/builds/packages/{Name}.7z"];
 
-    public static string Folder => Path.Combine(Settings.Folder, "ffmpeg");
+    public static string Folder => Settings.FfmpegFolder;
     public static bool IsInstalled => File.Exists(Ffmpeg.ExePath);
 
     public static async Task InstallAsync(HttpClient http, IProgress<double>? progress = null, CancellationToken ct = default)

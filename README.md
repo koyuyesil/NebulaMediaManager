@@ -69,5 +69,5 @@ dotnet test NebulaFastVideoEncoder.Tests --filter "FullyQualifiedName~Every_tech
 ## Lisans notu
 Kullanılan yazılımlar ve lisansları uygulamada **Hakkında** penceresinde ve ilk açılışta gösterilir; metinleri `licenses` klasöründedir.
 FFmpeg (GPL 3.0) ayrı bir programdır ve programla birlikte dağıtılmaz: ilk açılışta onayla indirilir (72 MB), SHA256 ile doğrulanır
-ve `%LOCALAPPDATA%\NebulaFastVideoEncoder\ffmpeg` klasörüne konur.
+ve `%USERPROFILE%\.ffmpeg` klasörüne konur.
 Bu ürün TMDB API'sini kullanır, ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.
